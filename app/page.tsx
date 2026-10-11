@@ -149,7 +149,7 @@ export default async function Home() {
         {/* 版权与备案信息 */}
         <footer className="relative z-10 flex flex-col items-center gap-1.5">
           <p className="text-xs text-zinc-400 dark:text-zinc-500">
-            Youzai 的个人主页 · 聚合搜索与站点导航
+            Youzai 的个人主页
           </p>
           <a
             href="https://beian.miit.gov.cn/"
