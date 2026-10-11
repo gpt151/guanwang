@@ -12,9 +12,7 @@ import { ToastProvider } from "@/components/toast";
 import { fetchHitokoto } from "@/lib/hitokoto";
 
 const QUICK_LINKS = [
-  { label: "个人博客", href: "https://blog.opsmrt.com" },
   { label: "GitHub 项目", href: "https://github.com/gpt151" },
-  { label: "林柚公共 API", href: "https://qzyun.asia" },
 ] as const;
 
 const RELATED_SITES = [
@@ -22,6 +20,11 @@ const RELATED_SITES = [
      label: "EnderLink 联机",
      href: "https://www.teft.cn",
      icon: "/images/enderlink.png",
+   },
+  {
+     label: "酷柏云IDC",
+     href: "https://www.opsmrt.com",
+     icon: "/images/coolpo.ico",
    },
   {
     label: "daiyuhan的个人主页",
