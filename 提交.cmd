@@ -1,4 +1,4 @@
 git status
 git add .
-git commit -m "浣犵殑鎻愪氦璇存槑"
+git commit -m "你的提交说明"
 git push
