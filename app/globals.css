@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Claude 风格暖色阶：整体覆盖 zinc 令牌 */
+  --color-zinc-50: #faf9f5;
+  --color-zinc-100: #f0eee6;
+  --color-zinc-200: #e3e1d8;
+  --color-zinc-300: #d1cdc0;
+  --color-zinc-400: #a29d8f;
+  --color-zinc-500: #7d786c;
+  --color-zinc-600: #63605a;
+  --color-zinc-700: #4d4a44;
+  --color-zinc-800: #33322e;
+  --color-zinc-900: #262521;
+  --color-zinc-950: #141413;
+
+  /* Claude 陶土橙强调色 */
+  --color-accent: #d97757;
+  --color-accent-hover: #c4633f;
+
+  --font-serif: Georgia, "Times New Roman", "Songti SC", "STSong", "SimSun",
+    serif;
+}
+
+:root {
+  --background: #faf9f5;
+  --foreground: #141413;
+}
+
+.dark {
+  --background: #1f1e1d;
+  --foreground: #faf9f5;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
