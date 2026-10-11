@@ -55,7 +55,7 @@ export default async function Home() {
             <div className="flex flex-col items-center gap-3 text-center">
               <Image
                 src="/images/avatar.jpg"
-                alt="Youzai 的动漫风格头像"
+                alt="Youzai 的头像"
                 width={96}
                 height={96}
                 priority

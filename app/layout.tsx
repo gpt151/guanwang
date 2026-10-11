@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Youzai の个人主页 | 聚合搜索、博客与项目导航",
+  title: "Youzai の个人主页",
   description:
     "Youzai 的个人主页：一站式聚合必应、谷歌、百度和 GitHub 搜索，收录个人博客、开源项目、公共 API 服务与游戏联机社区等常用站点导航，支持一言金句、深浅色主题与快捷键操作。",
   keywords: ["Youzai", "个人主页", "聚合搜索", "站点导航", "开发者"],
