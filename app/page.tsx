@@ -36,6 +36,11 @@ const RELATED_SITES = [
     href: "https://www.muhan.wiki/",
     icon: "/images/muhan.png",
   },
+  {
+    label: "夜轻Blog",
+    href: "https://www.yeqing.net/",
+    icon: "/images/yeqing.webp",
+  },
 ] as const;
 
 const CARD_CLASS =
