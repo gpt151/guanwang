@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useToast } from "./toast";
 
-const MUSIC_LIST = ["/music/1.mp3", "/music/2.mp3", "/music/3.mp3"];
+const MUSIC_LIST = ["/music/1.mp3", "/music/2.mp3", "/music/3.mp3", "/music/4.mp3"];
 
 function pickRandomTrack() {
   return MUSIC_LIST[Math.floor(Math.random() * MUSIC_LIST.length)];
