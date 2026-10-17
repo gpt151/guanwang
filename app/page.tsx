@@ -17,15 +17,15 @@ const QUICK_LINKS = [
 
 const RELATED_SITES = [
   {
-     label: "EnderLink 联机",
-     href: "https://www.teft.cn",
-     icon: "/images/enderlink.png",
-   },
+    label: "EnderLink 联机",
+    href: "https://www.teft.cn",
+    icon: "/images/enderlink.png",
+  },
   {
-     label: "酷柏云IDC",
-     href: "https://www.opsmrt.com",
-     icon: "/images/coolpo.ico",
-   },
+    label: "酷柏云IDC",
+    href: "https://www.opsmrt.com",
+    icon: "/images/coolpo.ico",
+  },
   {
     label: "daiyuhan的个人主页",
     href: "https://www.daiyuhan.com/",
@@ -166,6 +166,14 @@ export default async function Home() {
             className="text-center text-xs text-zinc-400 transition-colors hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 dark:text-zinc-500 dark:hover:text-zinc-50"
           >
             蜀ICP备2026006130号-1
+          </a>
+          <a
+            href="https://icp.gov.moe/?keyword=20266166"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-center text-xs text-zinc-400 transition-colors hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 dark:text-zinc-500 dark:hover:text-zinc-50"
+          >
+            萌ICP备20266166号
           </a>
         </footer>
       </div>
