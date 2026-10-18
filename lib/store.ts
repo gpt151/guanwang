@@ -1,17 +1,21 @@
 import { promises as fs } from "fs";
 import path from "path";
 
-// 数据层：基于 JSON 文件的本地持久化。
-// 所有站点数据（友链、评论、访问计数、后台密码）统一存在 data/site.json。
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+
+// ============================================================================
+// 数据层：优先使用 Neon PostgreSQL（Vercel 生产环境持久化），
+// 本地无 DATABASE_URL 时自动回退到 JSON 文件（data/site.json）。
 //
-// 该目录需保证可写。若部署到 Vercel 等无状态 Serverless 平台，文件系统只读，
-// 写入会失败；此类平台请改用持久化数据库。单机 Node 部署（pm2 / docker / 裸 VPS）可正常使用。
+// 站点数据（友链、评论、访问计数、后台密码）在两套后端之间保持相同的
+// 对外接口，业务代码（API 路由 / 组件）无需感知底层实现。
+//
+// 关键点：
+// - 生产（Vercel）通过 DATABASE_URL 连接 Neon，数据真正持久化。
+// - 本地开发无 DATABASE_URL 时回退 JSON，便于离线调试。
+// ============================================================================
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "site.json");
-
-// 后台默认密码（未在 data/site.json 中显式设置时使用）。
-// 避免依赖 .env 环境变量，防止敏感信息暴露。
+// 后台默认密码（数据库 / JSON 中均未显式设置时使用）。
 const DEFAULT_ADMIN_PASSWORD = "admin123";
 
 export type FriendLink = {
@@ -35,103 +39,236 @@ export type SiteData = {
   adminPassword: string;
 };
 
-// 种子数据：首次运行（data/site.json 不存在）时初始化
-const DEFAULT_DATA: SiteData = {
-  friendLinks: [
-    {
-      id: 1,
-      label: "EnderLink 联机",
-      href: "https://www.teft.cn",
-      icon: "/images/enderlink.png",
-    },
-    {
-      id: 2,
-      label: "酷柏云IDC",
-      href: "https://www.opsmrt.com",
-      icon: "/images/coolpo.ico",
-    },
-    {
-      id: 3,
-      label: "daiyuhan的个人主页",
-      href: "https://www.daiyuhan.com/",
-      icon: "/images/Daiyuhan.jpg",
-    },
-    {
-      id: 4,
-      label: "muhan的个人主页",
-      href: "https://www.muhan.wiki/",
-      icon: "/images/muhan.png",
-    },
-    {
-      id: 5,
-      label: "夜轻Blog",
-      href: "https://www.yeqing.net/",
-      icon: "/images/yeqing.webp",
-    },
-  ],
-  comments: [],
-  visits: 0,
-  adminPassword: DEFAULT_ADMIN_PASSWORD,
+// 默认 5 条友链种子数据（首次初始化时写入）
+const DEFAULT_FRIEND_LINKS: FriendLink[] = [
+  {
+    id: 1,
+    label: "EnderLink 联机",
+    href: "https://www.teft.cn",
+    icon: "/images/enderlink.png",
+  },
+  {
+    id: 2,
+    label: "酷柏云IDC",
+    href: "https://www.opsmrt.com",
+    icon: "/images/coolpo.ico",
+  },
+  {
+    id: 3,
+    label: "daiyuhan的个人主页",
+    href: "https://www.daiyuhan.com/",
+    icon: "/images/Daiyuhan.jpg",
+  },
+  {
+    id: 4,
+    label: "muhan的个人主页",
+    href: "https://www.muhan.wiki/",
+    icon: "/images/muhan.png",
+  },
+  {
+    id: 5,
+    label: "夜轻Blog",
+    href: "https://www.yeqing.net/",
+    icon: "/images/yeqing.webp",
+  },
+];
+
+// ============================================================================
+// 后端探测：有 DATABASE_URL（或 POSTGRES_URL）则走 Neon 数据库，否则走 JSON。
+// ============================================================================
+
+const DATABASE_URL =
+  process.env.DATABASE_URL ||
+  process.env.POSTGRES_URL ||
+  process.env.POSTGRES_URL_NON_POOLING ||
+  "";
+
+const USE_DATABASE = Boolean(DATABASE_URL);
+
+// ============================================================================
+// JSON 后端（本地 / 无数据库时的回退实现）
+// ============================================================================
+
+const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_FILE = path.join(DATA_DIR, "site.json");
+
+type JsonCache = {
+  friendLinks: FriendLink[];
+  comments: Comment[];
+  visits: number;
+  adminPassword: string;
 };
 
-// 内存缓存，减少磁盘读取；写操作会更新缓存并落盘
-let cache: SiteData | null = null;
+let jsonCache: JsonCache | null = null;
 
-// 读入内存（首次从磁盘加载，后续用缓存）
-async function load(): Promise<SiteData> {
-  if (cache) {
-    return cache;
+async function jsonLoad(): Promise<JsonCache> {
+  if (jsonCache) {
+    return jsonCache;
   }
-
   try {
     const raw = await fs.readFile(DATA_FILE, "utf-8");
-    const parsed = JSON.parse(raw) as Partial<SiteData>;
-    cache = normalize(parsed);
+    const parsed = JSON.parse(raw) as Partial<JsonCache>;
+    jsonCache = {
+      friendLinks: Array.isArray(parsed.friendLinks)
+        ? parsed.friendLinks
+        : DEFAULT_FRIEND_LINKS,
+      comments: Array.isArray(parsed.comments) ? parsed.comments : [],
+      visits: typeof parsed.visits === "number" ? parsed.visits : 0,
+      adminPassword:
+        typeof parsed.adminPassword === "string" && parsed.adminPassword
+          ? parsed.adminPassword
+          : DEFAULT_ADMIN_PASSWORD,
+    };
   } catch {
-    // 文件不存在或解析失败时，用默认数据（并尝试写盘初始化）
-    cache = { ...DEFAULT_DATA };
-    await persist().catch(() => {
+    jsonCache = {
+      friendLinks: DEFAULT_FRIEND_LINKS,
+      comments: [],
+      visits: 0,
+      adminPassword: DEFAULT_ADMIN_PASSWORD,
+    };
+    await jsonPersist().catch(() => {
       /* 忽略写盘失败 */
     });
   }
-
-  return cache;
+  return jsonCache;
 }
 
-// 补齐字段，保证结构完整
-function normalize(data: Partial<SiteData>): SiteData {
-  return {
-    friendLinks: Array.isArray(data.friendLinks) ? data.friendLinks : [],
-    comments: Array.isArray(data.comments) ? data.comments : [],
-    visits: typeof data.visits === "number" ? data.visits : 0,
-    adminPassword:
-      typeof data.adminPassword === "string" && data.adminPassword
-        ? data.adminPassword
-        : DEFAULT_ADMIN_PASSWORD,
-  };
-}
-
-// 写盘
-async function persist(): Promise<void> {
-  if (!cache) {
+async function jsonPersist(): Promise<void> {
+  if (!jsonCache) {
     return;
   }
   await fs.mkdir(DATA_DIR, { recursive: true });
-  const tmp = `${DATA_FILE}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(cache, null, 2), "utf-8");
-  await fs.rename(tmp, DATA_FILE);
+  await fs.writeFile(DATA_FILE, JSON.stringify(jsonCache, null, 2), "utf-8");
 }
 
-// 生成自增 id（取当前最大值 + 1）
-function nextId<T extends { id: number }>(items: T[]): number {
-  return items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+// ============================================================================
+// Neon 数据库后端
+// ============================================================================
+
+let sql: NeonQueryFunction<false, false> | null = null;
+let schemaReady = false;
+
+function getSql(): NeonQueryFunction<false, false> {
+  if (!sql) {
+    sql = neon(DATABASE_URL);
+  }
+  return sql;
 }
 
-// ===== 读取 =====
+// 首次访问时建表（幂等）并确保种子数据存在
+async function ensureSchema(): Promise<void> {
+  if (schemaReady) {
+    return;
+  }
+  const client = getSql();
 
-// 读取站点数据（友链 + 访问数）。评论由 comments API 单独读取。
+  await client`
+    CREATE TABLE IF NOT EXISTS friend_links (
+      id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      label TEXT NOT NULL,
+      href TEXT NOT NULL,
+      icon TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`;
+  await client`
+    CREATE TABLE IF NOT EXISTS comments (
+      id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      nickname TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`;
+  await client`
+    CREATE TABLE IF NOT EXISTS site_stats (
+      id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      visits BIGINT NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`;
+  await client`
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )`;
+
+  // 初始化 site_stats 单行
+  const stats = await client`SELECT id FROM site_stats LIMIT 1`;
+  if (stats.length === 0) {
+    await client`INSERT INTO site_stats (visits) VALUES (0)`;
+  }
+
+  // 初始化默认友链（仅当表为空时）
+  const links = await client`SELECT id FROM friend_links LIMIT 1`;
+  if (links.length === 0) {
+    for (const link of DEFAULT_FRIEND_LINKS) {
+      await client`
+        INSERT INTO friend_links (label, href, icon)
+        VALUES (${link.label}, ${link.href}, ${link.icon})`;
+    }
+  }
+
+  // 初始化后台密码（settings 无 admin_password 时写入默认值）
+  const pwd = await client`
+    SELECT value FROM settings WHERE key = 'admin_password'`;
+  if (pwd.length === 0) {
+    await client`
+      INSERT INTO settings (key, value) VALUES ('admin_password', ${DEFAULT_ADMIN_PASSWORD})`;
+  }
+
+  schemaReady = true;
+}
+
+// 数据库行 → 业务类型
+// Neon 驱动返回 Record<string, unknown>，这里用宽松类型兼容。
+type DbRow = Record<string, unknown>;
+
+function toFriendLink(row: DbRow): FriendLink {
+  return {
+    id: Number(row.id),
+    label: String(row.label ?? ""),
+    href: String(row.href ?? ""),
+    icon: row.icon ? String(row.icon) : null,
+  };
+}
+
+function toComment(row: DbRow): Comment {
+  const raw = row.created_at;
+  const createdAt =
+    raw instanceof Date
+      ? raw.getTime()
+      : typeof raw === "string" || typeof raw === "number"
+        ? new Date(raw).getTime()
+        : Date.now();
+  return {
+    id: Number(row.id),
+    nickname: String(row.nickname ?? ""),
+    content: String(row.content ?? ""),
+    createdAt,
+  };
+}
+
+// ============================================================================
+// 统一对外接口（自动路由到数据库或 JSON）
+// ============================================================================
+
+// 读取站点数据（友链 + 评论 + 访问数 + 密码）。由 app/page.tsx 服务端渲染调用。
 export async function readData(): Promise<SiteData> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const links = await client`SELECT * FROM friend_links ORDER BY id ASC`;
+    const comments = await client`SELECT * FROM comments ORDER BY created_at DESC LIMIT 200`;
+    const stats = await client`SELECT visits FROM site_stats LIMIT 1`;
+    const pwd = await client`
+      SELECT value FROM settings WHERE key = 'admin_password'`;
+    return {
+      friendLinks: links.map(toFriendLink),
+      comments: comments.map(toComment),
+      visits: stats.length > 0 ? Number(stats[0].visits) : 0,
+      adminPassword:
+        pwd.length > 0 ? String(pwd[0].value) : DEFAULT_ADMIN_PASSWORD,
+    };
+  }
+
+  const data = await jsonLoad();
   return {
     friendLinks: data.friendLinks,
     comments: data.comments,
@@ -141,40 +278,60 @@ export async function readData(): Promise<SiteData> {
 }
 
 export async function readFriendLinks(): Promise<FriendLink[]> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`SELECT * FROM friend_links ORDER BY id ASC`;
+    return rows.map(toFriendLink);
+  }
+  const data = await jsonLoad();
   return data.friendLinks;
 }
 
 export async function readComments(limit = 200): Promise<Comment[]> {
-  const data = await load();
-  // 按创建时间倒序返回最新 limit 条
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      SELECT * FROM comments ORDER BY created_at DESC, id DESC LIMIT ${limit}`;
+    return rows.map(toComment);
+  }
+  const data = await jsonLoad();
   return [...data.comments]
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, limit);
 }
 
-// ===== 评论 =====
+// ===== 评论写操作 =====
 
 export async function addComment(
   nickname: string,
   content: string,
 ): Promise<Comment> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      INSERT INTO comments (nickname, content)
+      VALUES (${nickname}, ${content})
+      RETURNING *`;
+    return toComment(rows[0]);
+  }
+
+  const data = await jsonLoad();
+  const maxId = data.comments.reduce((m, c) => Math.max(m, c.id), 0);
   const comment: Comment = {
-    id: nextId(data.comments),
+    id: maxId + 1,
     nickname,
     content,
     createdAt: Date.now(),
   };
   data.comments.push(comment);
-
-  // 最多保留 500 条，超出裁掉最旧的
   if (data.comments.length > 500) {
     data.comments.sort((a, b) => b.createdAt - a.createdAt);
     data.comments = data.comments.slice(0, 500);
   }
-
-  await persist();
+  await jsonPersist();
   return comment;
 }
 
@@ -183,71 +340,141 @@ export async function updateComment(
   nickname: string,
   content: string,
 ): Promise<Comment | null> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      UPDATE comments SET nickname = ${nickname}, content = ${content}
+      WHERE id = ${id}
+      RETURNING *`;
+    return rows.length > 0 ? toComment(rows[0]) : null;
+  }
+
+  const data = await jsonLoad();
   const target = data.comments.find((c) => c.id === id);
   if (!target) {
     return null;
   }
   target.nickname = nickname;
   target.content = content;
-  await persist();
+  await jsonPersist();
   return { ...target };
 }
 
 export async function deleteComment(id: number): Promise<void> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    await client`DELETE FROM comments WHERE id = ${id}`;
+    return;
+  }
+
+  const data = await jsonLoad();
   data.comments = data.comments.filter((c) => c.id !== id);
-  await persist();
+  await jsonPersist();
 }
 
-// ===== 友链 =====
+// ===== 友链写操作 =====
 
 export async function addFriendLink(
   label: string,
   href: string,
   icon?: string,
 ): Promise<FriendLink> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      INSERT INTO friend_links (label, href, icon)
+      VALUES (${label}, ${href}, ${icon ?? null})
+      RETURNING *`;
+    return toFriendLink(rows[0]);
+  }
+
+  const data = await jsonLoad();
+  const maxId = data.friendLinks.reduce((m, l) => Math.max(m, l.id), 0);
   const link: FriendLink = {
-    id: nextId(data.friendLinks),
+    id: maxId + 1,
     label,
     href,
     icon: icon || null,
   };
   data.friendLinks.push(link);
-  await persist();
+  await jsonPersist();
   return link;
 }
 
 export async function removeFriendLink(id: number): Promise<void> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    await client`DELETE FROM friend_links WHERE id = ${id}`;
+    return;
+  }
+
+  const data = await jsonLoad();
   data.friendLinks = data.friendLinks.filter((l) => l.id !== id);
-  await persist();
+  await jsonPersist();
 }
 
 // ===== 访问计数 =====
 
 export async function incrementVisits(): Promise<number> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      UPDATE site_stats SET visits = visits + 1
+      WHERE id = (SELECT id FROM site_stats LIMIT 1)
+      RETURNING visits`;
+    return Number(rows[0].visits);
+  }
+
+  const data = await jsonLoad();
   data.visits += 1;
-  await persist();
+  await jsonPersist();
   return data.visits;
 }
 
 export async function readVisits(): Promise<number> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`SELECT visits FROM site_stats LIMIT 1`;
+    return rows.length > 0 ? Number(rows[0].visits) : 0;
+  }
+
+  const data = await jsonLoad();
   return data.visits;
 }
 
 // ===== 后台密码 =====
 
 export async function readAdminPassword(): Promise<string> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      SELECT value FROM settings WHERE key = 'admin_password'`;
+    return rows.length > 0 ? String(rows[0].value) : DEFAULT_ADMIN_PASSWORD;
+  }
+
+  const data = await jsonLoad();
   return data.adminPassword;
 }
 
 export async function updateAdminPassword(password: string): Promise<void> {
-  const data = await load();
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    await client`
+      INSERT INTO settings (key, value)
+      VALUES ('admin_password', ${password})
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    return;
+  }
+
+  const data = await jsonLoad();
   data.adminPassword = password;
-  await persist();
+  await jsonPersist();
 }
