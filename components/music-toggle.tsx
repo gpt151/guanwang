@@ -11,10 +11,10 @@ type Song = {
 };
 
 const SONGS: Song[] = [
-  { id: "1", name: "曲目一", src: "/music/1.mp3" },
-  { id: "2", name: "曲目二", src: "/music/2.mp3" },
-  { id: "3", name: "曲目三", src: "/music/3.mp3" },
-  { id: "4", name: "曲目四", src: "/music/4.mp3" },
+  { id: "1", name: "ANGEL", src: "/music/1.mp3" },
+  { id: "2", name: "SacredPlaySecretPlace", src: "/music/2.mp3" },
+  { id: "3", name: "星茶会", src: "/music/3.mp3" },
+  { id: "4", name: "志铭", src: "/music/4.mp3" },
 ];
 
 function pickRandomSong(): Song {
