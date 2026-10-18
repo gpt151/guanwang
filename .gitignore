@@ -41,5 +41,9 @@ yarn-error.log*
 next-env.d.ts
 public/cdn/cache.img
 
+# WorkBuddy 云服务内部文件
+.wbapp_*.genie
+.workbuddy/
+
 # site data (comments, friend links, visit counts)
 /data/

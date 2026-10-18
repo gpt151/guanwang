@@ -1,21 +1,29 @@
 import { NextResponse } from "next/server";
 
+import { isAdmin } from "@/lib/auth";
 import {
-  createId,
-  readData,
-  writeData,
-  type FriendLink,
+  addFriendLink,
+  readFriendLinks,
+  removeFriendLink,
 } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const data = await readData();
-  return NextResponse.json({ friendLinks: data.friendLinks });
+  try {
+    const friendLinks = await readFriendLinks();
+    return NextResponse.json({ friendLinks });
+  } catch {
+    return NextResponse.json({ error: "友链加载失败" }, { status: 500 });
+  }
 }
 
-// 后台新增友链
+// 后台新增友链（需管理员登录）
 export async function POST(request: Request) {
+  if (!(await isAdmin())) {
+    return NextResponse.json({ error: "未授权" }, { status: 401 });
+  }
+
   let body: { label?: unknown; href?: unknown; icon?: unknown };
 
   try {
@@ -35,21 +43,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "名称和链接不能为空" }, { status: 400 });
   }
 
-  const data = await readData();
-  const link: FriendLink = {
-    id: createId(),
-    label,
-    href,
-    icon,
-  };
-  data.friendLinks.push(link);
-  await writeData(data);
-
-  return NextResponse.json({ link }, { status: 201 });
+  try {
+    const link = await addFriendLink(label, href, icon);
+    return NextResponse.json({ link }, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: "友链添加失败" }, { status: 500 });
+  }
 }
 
-// 后台删除友链（通过 id）
+// 后台删除友链（需管理员登录）
 export async function DELETE(request: Request) {
+  if (!(await isAdmin())) {
+    return NextResponse.json({ error: "未授权" }, { status: 401 });
+  }
+
   let body: { id?: unknown };
 
   try {
@@ -58,20 +65,16 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "请求格式错误" }, { status: 400 });
   }
 
-  const id = typeof body.id === "string" ? body.id : "";
+  const id = typeof body.id === "number" ? body.id : Number(body.id);
 
-  if (!id) {
-    return NextResponse.json({ error: "缺少 id" }, { status: 400 });
+  if (!Number.isFinite(id) || id <= 0) {
+    return NextResponse.json({ error: "缺少有效的友链 id" }, { status: 400 });
   }
 
-  const data = await readData();
-  const before = data.friendLinks.length;
-  data.friendLinks = data.friendLinks.filter((link) => link.id !== id);
-  await writeData(data);
-
-  if (data.friendLinks.length === before) {
-    return NextResponse.json({ error: "未找到该友链" }, { status: 404 });
+  try {
+    await removeFriendLink(id);
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "友链删除失败" }, { status: 500 });
   }
-
-  return NextResponse.json({ ok: true });
 }

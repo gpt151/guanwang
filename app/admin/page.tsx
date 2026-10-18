@@ -4,10 +4,17 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 type FriendLink = {
-  id: string;
+  id: number;
   label: string;
   href: string;
-  icon?: string;
+  icon: string | null;
+};
+
+type Comment = {
+  id: number;
+  nickname: string;
+  content: string;
+  createdAt: number;
 };
 
 type Stats = {
@@ -29,8 +36,23 @@ function useToast() {
   return { notify, toast, visible };
 }
 
+function formatTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${y}-${m}-${d} ${hh}:${mm}`;
+}
+
 export default function AdminPage() {
+  const [authed, setAuthed] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [password, setPassword] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
   const [links, setLinks] = useState<FriendLink[]>([]);
+  const [comments, setComments] = useState<Comment[]>([]);
   const [stats, setStats] = useState<Stats>({
     visits: 0,
     commentCount: 0,
@@ -40,7 +62,25 @@ export default function AdminPage() {
   const [href, setHref] = useState("");
   const [icon, setIcon] = useState("");
   const [loading, setLoading] = useState(true);
+  // 评论编辑状态
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editNickname, setEditNickname] = useState("");
+  const [editContent, setEditContent] = useState("");
   const { notify, toast, visible } = useToast();
+
+  // 检查登录状态
+  useEffect(() => {
+    fetch("/api/auth")
+      .then((res) => res.json())
+      .then((data: { authed?: boolean }) => {
+        setAuthed(data.authed ?? false);
+        setCheckingAuth(false);
+      })
+      .catch(() => {
+        setAuthed(false);
+        setCheckingAuth(false);
+      });
+  }, []);
 
   const loadData = useCallback(async () => {
     try {
@@ -52,13 +92,15 @@ export default function AdminPage() {
 
       const linksData = (await linksRes.json()) as { friendLinks?: FriendLink[] };
       const visitsData = (await visitsRes.json()) as { visits?: number };
-      const commentsData = (await commentsRes.json()) as { comments?: unknown[] };
+      const commentsData = (await commentsRes.json()) as { comments?: Comment[] };
 
       const friendLinks = linksData.friendLinks ?? [];
+      const commentList = commentsData.comments ?? [];
       setLinks(friendLinks);
+      setComments(commentList);
       setStats({
         visits: visitsData.visits ?? 0,
-        commentCount: commentsData.comments?.length ?? 0,
+        commentCount: commentList.length,
         friendLinkCount: friendLinks.length,
       });
     } catch {
@@ -69,9 +111,66 @@ export default function AdminPage() {
   }, [notify]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    if (authed) {
+      void loadData();
+    }
+  }, [authed, loadData]);
 
+  // ===== 登录 / 登出 =====
+  const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!password) {
+      notify("请输入密码");
+      return;
+    }
+
+    setLoggingIn(true);
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+
+      if (!res.ok || !data.ok) {
+        notify(data.error ?? "登录失败");
+        return;
+      }
+
+      setAuthed(true);
+      setPassword("");
+      notify("登录成功");
+    } catch {
+      notify("登录失败");
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth", { method: "DELETE" });
+    } catch {
+      /* 忽略 */
+    }
+    setAuthed(false);
+    notify("已退出登录");
+  };
+
+  // 统一处理 401：会话过期时跳回登录态
+  const handleUnauthorized = (status: number): boolean => {
+    if (status === 401) {
+      setAuthed(false);
+      notify("登录已过期，请重新登录");
+      return true;
+    }
+    return false;
+  };
+
+  // ===== 友链 =====
   const handleAdd = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -93,6 +192,10 @@ export default function AdminPage() {
 
       const data = (await res.json()) as { link?: FriendLink; error?: string };
 
+      if (handleUnauthorized(res.status)) {
+        return;
+      }
+
       if (!res.ok || !data.link) {
         notify(data.error ?? "添加失败");
         return;
@@ -109,7 +212,7 @@ export default function AdminPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDeleteLink = async (id: number) => {
     if (!window.confirm("确定删除这条友链吗？")) {
       return;
     }
@@ -122,6 +225,10 @@ export default function AdminPage() {
       });
 
       const data = (await res.json()) as { ok?: boolean; error?: string };
+
+      if (handleUnauthorized(res.status)) {
+        return;
+      }
 
       if (!res.ok) {
         notify(data.error ?? "删除失败");
@@ -136,6 +243,95 @@ export default function AdminPage() {
     }
   };
 
+  // ===== 评论 =====
+  const startEdit = (comment: Comment) => {
+    setEditingId(comment.id);
+    setEditNickname(comment.nickname);
+    setEditContent(comment.content);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditNickname("");
+    setEditContent("");
+  };
+
+  const handleSaveComment = async () => {
+    if (editingId === null) {
+      return;
+    }
+
+    if (!editNickname.trim() || !editContent.trim()) {
+      notify("昵称和内容不能为空");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/comments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingId,
+          nickname: editNickname.trim(),
+          content: editContent.trim(),
+        }),
+      });
+
+      const data = (await res.json()) as { comment?: Comment; error?: string };
+
+      if (handleUnauthorized(res.status)) {
+        return;
+      }
+
+      if (!res.ok || !data.comment) {
+        notify(data.error ?? "编辑失败");
+        return;
+      }
+
+      setComments((prev) =>
+        prev.map((c) => (c.id === editingId ? (data.comment as Comment) : c)),
+      );
+      cancelEdit();
+      notify("评论已更新");
+    } catch {
+      notify("编辑失败");
+    }
+  };
+
+  const handleDeleteComment = async (id: number) => {
+    if (!window.confirm("确定删除这条评论吗？")) {
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/comments", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+
+      if (handleUnauthorized(res.status)) {
+        return;
+      }
+
+      if (!res.ok) {
+        notify(data.error ?? "删除失败");
+        return;
+      }
+
+      setComments((prev) => prev.filter((c) => c.id !== id));
+      setStats((prev) => ({ ...prev, commentCount: prev.commentCount - 1 }));
+      if (editingId === id) {
+        cancelEdit();
+      }
+      notify("评论已删除");
+    } catch {
+      notify("删除失败");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-zinc-50 px-5 py-10 font-sans dark:bg-zinc-950 sm:px-6">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -143,14 +339,58 @@ export default function AdminPage() {
           <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">
             后台管理
           </h1>
-          <Link
-            href="/"
-            className="text-sm text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
-          >
-            ← 返回主页
-          </Link>
+          <div className="flex items-center gap-3">
+            {authed && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="text-sm text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
+              >
+                退出登录
+              </button>
+            )}
+            <Link
+              href="/"
+              className="text-sm text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
+            >
+              ← 返回主页
+            </Link>
+          </div>
         </header>
 
+        {checkingAuth ? (
+          <p className="py-16 text-center text-sm text-zinc-400 dark:text-zinc-500">
+            加载中…
+          </p>
+        ) : !authed ? (
+          /* 登录表单 */
+          <section className="mx-auto mt-10 w-full max-w-sm rounded-3xl border border-black/[.08] bg-white p-6 shadow-sm dark:border-white/[.12] dark:bg-[#262624]">
+            <h2 className="mb-1 text-lg font-semibold text-zinc-950 dark:text-zinc-50">
+              管理员登录
+            </h2>
+            <p className="mb-5 text-xs text-zinc-400 dark:text-zinc-500">
+              请输入后台管理密码以继续
+            </p>
+            <form onSubmit={handleLogin} className="flex flex-col gap-3">
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="密码"
+                autoFocus
+                className="w-full rounded-xl border border-black/[.08] bg-zinc-100 px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-400 focus:outline-2 focus:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-200 dark:placeholder:text-zinc-500"
+              />
+              <button
+                type="submit"
+                disabled={loggingIn}
+                className="rounded-full bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-zinc-950"
+              >
+                {loggingIn ? "登录中…" : "登录"}
+              </button>
+            </form>
+          </section>
+        ) : (
+          <>
         {/* 访问统计 */}
         <section className="rounded-3xl border border-black/[.08] bg-white p-5 shadow-sm dark:border-white/[.12] dark:bg-[#262624]">
           <h2 className="mb-4 text-sm font-medium text-zinc-500 dark:text-zinc-400">
@@ -253,7 +493,7 @@ export default function AdminPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleDelete(link.id)}
+                    onClick={() => handleDeleteLink(link.id)}
                     className="ml-3 shrink-0 rounded-full px-3 py-1 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
                   >
                     删除
@@ -263,6 +503,95 @@ export default function AdminPage() {
             </ul>
           )}
         </section>
+
+        {/* 评论管理 */}
+        <section className="rounded-3xl border border-black/[.08] bg-white p-5 shadow-sm dark:border-white/[.12] dark:bg-[#262624]">
+          <h2 className="mb-4 text-sm font-medium text-zinc-500 dark:text-zinc-400">
+            评论管理
+          </h2>
+
+          {comments.length === 0 ? (
+            <p className="py-2 text-center text-sm text-zinc-400 dark:text-zinc-500">
+              暂无评论
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {comments.map((comment) => (
+                <li
+                  key={comment.id}
+                  className="rounded-xl border border-black/[.06] bg-zinc-50 px-3 py-2.5 dark:border-white/[.08] dark:bg-white/[.03]"
+                >
+                  {editingId === comment.id ? (
+                    <div className="flex flex-col gap-2">
+                      <input
+                        type="text"
+                        value={editNickname}
+                        onChange={(e) => setEditNickname(e.target.value)}
+                        maxLength={20}
+                        className="w-full rounded-lg border border-black/[.08] bg-white px-2 py-1.5 text-sm text-zinc-800 focus:outline-2 focus:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-200"
+                      />
+                      <textarea
+                        value={editContent}
+                        onChange={(e) => setEditContent(e.target.value)}
+                        maxLength={500}
+                        rows={2}
+                        className="w-full resize-none rounded-lg border border-black/[.08] bg-white px-2 py-1.5 text-sm text-zinc-800 focus:outline-2 focus:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-200"
+                      />
+                      <div className="flex gap-2 self-end">
+                        <button
+                          type="button"
+                          onClick={cancelEdit}
+                          className="rounded-full px-3 py-1 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-white/[.1]"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveComment}
+                          className="rounded-full bg-zinc-950 px-3 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-zinc-950"
+                        >
+                          保存
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="mb-1 flex items-center gap-2">
+                        <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                          {comment.nickname}
+                        </span>
+                        <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                          {formatTime(comment.createdAt)}
+                        </span>
+                      </div>
+                      <p className="whitespace-pre-wrap break-words text-sm text-zinc-600 dark:text-zinc-300">
+                        {comment.content}
+                      </p>
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(comment)}
+                          className="rounded-full px-3 py-1 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-white/[.1]"
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteComment(comment.id)}
+                          className="rounded-full px-3 py-1 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                        >
+                          删除
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+          </>
+        )}
       </div>
 
       {/* Toast */}

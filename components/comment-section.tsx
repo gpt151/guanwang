@@ -5,11 +5,14 @@ import { useEffect, useState } from "react";
 import { useToast } from "./toast";
 
 type Comment = {
-  id: string;
+  id: number;
   nickname: string;
   content: string;
   createdAt: number;
 };
+
+// 默认展开的评论条数，超过则折叠
+const VISIBLE_COUNT = 5;
 
 function formatTime(timestamp: number): string {
   const date = new Date(timestamp);
@@ -40,6 +43,7 @@ export function CommentSection() {
   const [nickname, setNickname] = useState("");
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const notify = useToast();
 
   useEffect(() => {
@@ -82,6 +86,7 @@ export function CommentSection() {
       setComments((prev) => [data.comment as Comment, ...prev]);
       setNickname("");
       setContent("");
+      setExpanded(true);
       notify("评论已提交");
     } catch {
       notify("评论提交失败");
@@ -89,6 +94,11 @@ export function CommentSection() {
       setSubmitting(false);
     }
   };
+
+  const visibleComments = expanded
+    ? comments
+    : comments.slice(0, VISIBLE_COUNT);
+  const hiddenCount = comments.length - visibleComments.length;
 
   return (
     <section className="flex flex-col gap-4 p-4">
@@ -127,26 +137,38 @@ export function CommentSection() {
           还没有评论，来抢沙发吧～
         </p>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {comments.map((comment) => (
-            <li
-              key={comment.id}
-              className="rounded-xl border border-black/[.06] bg-zinc-50 px-3 py-2.5 dark:border-white/[.08] dark:bg-white/[.03]"
+        <>
+          <ul className="flex flex-col gap-3">
+            {visibleComments.map((comment) => (
+              <li
+                key={comment.id}
+                className="rounded-xl border border-black/[.06] bg-zinc-50 px-3 py-2.5 dark:border-white/[.08] dark:bg-white/[.03]"
+              >
+                <div className="mb-1 flex items-center gap-2">
+                  <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                    {comment.nickname}
+                  </span>
+                  <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                    {formatTime(comment.createdAt)}
+                  </span>
+                </div>
+                <p className="whitespace-pre-wrap break-words text-sm text-zinc-600 dark:text-zinc-300">
+                  {comment.content}
+                </p>
+              </li>
+            ))}
+          </ul>
+
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              className="self-center rounded-full border border-black/[.08] bg-zinc-100 px-4 py-1.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-300 dark:hover:bg-white/[.1]"
             >
-              <div className="mb-1 flex items-center gap-2">
-                <span className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
-                  {comment.nickname}
-                </span>
-                <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
-                  {formatTime(comment.createdAt)}
-                </span>
-              </div>
-              <p className="whitespace-pre-wrap break-words text-sm text-zinc-600 dark:text-zinc-300">
-                {comment.content}
-              </p>
-            </li>
-          ))}
-        </ul>
+              {expanded ? "收起评论" : `展开其余 ${hiddenCount} 条评论`}
+            </button>
+          )}
+        </>
       )}
     </section>
   );
