@@ -1,13 +1,15 @@
 import { cookies } from "next/headers";
 
-// 后台鉴权：基于环境变量 ADMIN_PASSWORD 的简单密码登录。
+import { readAdminPassword } from "@/lib/store";
+
+// 后台鉴权：基于 JSON 数据文件中的密码（data/site.json 的 adminPassword 字段）。
+// 不依赖 .env 环境变量，避免敏感信息暴露。
 //
 // 登录成功后签发一个 httpOnly、带签名（HMAC）的 cookie，有效期 7 天。
 // 所有后台写操作 API 都通过 isAdmin() 校验该 cookie，避免被绕过页面直接调用接口。
 
 const COOKIE_NAME = "admin_token";
-const SESSION_SECRET =
-  process.env.ADMIN_SESSION_SECRET ?? "youzai-home-admin-secret";
+const SESSION_SECRET = "youzai-home-admin-secret";
 
 // 用 Web Crypto 做 HMAC-SHA256 签名，避免引入额外依赖。
 async function sign(value: string): Promise<string> {
@@ -25,11 +27,10 @@ async function sign(value: string): Promise<string> {
     .join("");
 }
 
-// 校验密码是否正确
-export function verifyPassword(input: string): boolean {
-  const expected = process.env.ADMIN_PASSWORD;
+// 校验密码是否正确（从 JSON 数据文件读取期望密码）
+export async function verifyPassword(input: string): Promise<boolean> {
+  const expected = await readAdminPassword();
   if (!expected) {
-    // 未配置密码时拒绝所有登录，避免出现"空密码可登录"的安全漏洞
     return false;
   }
   // 使用常量时间比较，降低时序攻击风险
@@ -46,7 +47,7 @@ export function verifyPassword(input: string): boolean {
 }
 
 // 生成登录令牌（时间戳 + 签名）
-export async function createToken(): Promise<string> {
+async function createToken(): Promise<string> {
   const timestamp = Date.now().toString();
   const signature = await sign(timestamp);
   return `${timestamp}.${signature}`;

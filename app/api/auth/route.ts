@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "请输入密码" }, { status: 400 });
   }
 
-  if (!verifyPassword(password)) {
+  if (!(await verifyPassword(password))) {
     return NextResponse.json({ error: "密码错误" }, { status: 401 });
   }
 
