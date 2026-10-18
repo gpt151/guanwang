@@ -40,3 +40,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 public/cdn/cache.img
+
+# site data (comments, friend links, visit counts)
+/data/

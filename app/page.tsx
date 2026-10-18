@@ -1,6 +1,7 @@
 import Image from "next/image";
 
 import { Clock } from "@/components/clock";
+import { CommentSection } from "@/components/comment-section";
 import { CopyQQButton } from "@/components/copy-qq-button";
 import { Hitokoto } from "@/components/hitokoto";
 import { MusicToggle } from "@/components/music-toggle";
@@ -9,38 +10,12 @@ import { SearchBox } from "@/components/search-box";
 import { StandbyTitle } from "@/components/standby-title";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ToastProvider } from "@/components/toast";
+import { VisitCounter } from "@/components/visit-counter";
 import { fetchHitokoto } from "@/lib/hitokoto";
+import { readData } from "@/lib/store";
 
 const QUICK_LINKS = [
   { label: "GitHub 项目", href: "https://github.com/gpt151" },
-] as const;
-
-const RELATED_SITES = [
-  {
-    label: "EnderLink 联机",
-    href: "https://www.teft.cn",
-    icon: "/images/enderlink.png",
-  },
-  {
-    label: "酷柏云IDC",
-    href: "https://www.opsmrt.com",
-    icon: "/images/coolpo.ico",
-  },
-  {
-    label: "daiyuhan的个人主页",
-    href: "https://www.daiyuhan.com/",
-    icon: "/images/Daiyuhan.jpg",
-  },
-  {
-    label: "muhan的个人主页",
-    href: "https://www.muhan.wiki/",
-    icon: "/images/muhan.png",
-  },
-  {
-    label: "夜轻Blog",
-    href: "https://www.yeqing.net/",
-    icon: "/images/yeqing.webp",
-  },
 ] as const;
 
 const CARD_CLASS =
@@ -48,6 +23,7 @@ const CARD_CLASS =
 
 export default async function Home() {
   const initialQuote = await fetchHitokoto({ revalidate: 60 });
+  const data = await readData();
 
   return (
     <ToastProvider>
@@ -132,20 +108,22 @@ export default async function Home() {
                 友链
               </span>
               <div className="flex flex-wrap gap-2">
-                {RELATED_SITES.map((site) => (
+                {data.friendLinks.map((site) => (
                   <a
-                    key={site.href}
+                    key={site.id}
                     href={site.href}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 rounded-full border border-black/[.08] bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-300 dark:hover:bg-white/[.1]"
                   >
-                    <Image
-                      src={site.icon}
-                      alt={`${site.label} 站点图标`}
-                      width={16}
-                      height={16}
-                    />
+                    {site.icon && (
+                      <Image
+                        src={site.icon}
+                        alt={`${site.label} 站点图标`}
+                        width={16}
+                        height={16}
+                      />
+                    )}
                     <span>{site.label}</span>
                   </a>
                 ))}
@@ -154,8 +132,16 @@ export default async function Home() {
           </div>
         </main>
 
+        {/* 评论区 */}
+        <section
+          className={`relative z-10 w-full max-w-3xl ${CARD_CLASS}`}
+        >
+          <CommentSection />
+        </section>
+
         {/* 版权与备案信息 */}
         <footer className="relative z-10 flex flex-col items-center gap-1.5">
+          <VisitCounter />
           <p className="text-xs text-zinc-400 dark:text-zinc-500">
             Youzai 的个人主页
           </p>
