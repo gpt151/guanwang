@@ -16,7 +16,7 @@ import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 // ============================================================================
 
 // 后台默认密码（数据库 / JSON 中均未显式设置时使用）。
-const DEFAULT_ADMIN_PASSWORD = "admin123";
+const DEFAULT_ADMIN_PASSWORD = "Gpt15183056898";
 
 export type FriendLink = {
   id: number;
