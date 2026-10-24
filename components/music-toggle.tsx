@@ -127,7 +127,7 @@ export function MusicToggle() {
         onClick={() => void toggleMusic()}
         aria-label={isPlaying ? "暂停音乐" : "播放音乐"}
         aria-pressed={isPlaying}
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-all hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 ${
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 sm:h-10 sm:w-10 ${
           isPlaying
             ? "border-transparent bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
             : "border-black/[.08] bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-200 dark:hover:bg-white/[.1]"

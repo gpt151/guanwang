@@ -59,3 +59,36 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* 安全区域适配（刘海屏 / 圆角屏） */
+@supports (padding: env(safe-area-inset-bottom)) {
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* 移动端触控优化 */
+@media (pointer: coarse) {
+  button,
+  a,
+  select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  /* 搜索栏内的元素不需要强制最小尺寸 */
+  form button,
+  form select {
+    min-height: 36px;
+    min-width: unset;
+  }
+}
+
+/* 平滑滚动（仅在不偏好减少动效时） */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}

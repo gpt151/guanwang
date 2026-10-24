@@ -101,7 +101,7 @@ export function CommentSection() {
   const hiddenCount = comments.length - visibleComments.length;
 
   return (
-    <section className="flex flex-col gap-4 p-4">
+    <section className="flex flex-col gap-3 p-3 sm:gap-4 sm:p-4">
       <span className="text-xs font-medium text-zinc-400 dark:text-zinc-500">
         评论区
       </span>

@@ -98,7 +98,7 @@ export function SearchBox() {
   return (
     <form
       onSubmit={handleSearch}
-      className="flex items-center gap-2 rounded-full border border-black/[.08] bg-white p-1.5 pl-4 shadow-[0_2px_16px_rgba(60,50,30,0.06)] transition focus-within:border-accent/60 dark:border-white/[.12] dark:bg-[#262624] dark:shadow-[0_2px_16px_rgba(0,0,0,0.4)] dark:focus-within:border-accent/70"
+      className="flex items-center gap-1.5 rounded-full border border-black/[.08] bg-white p-1 pl-3 shadow-[0_2px_16px_rgba(60,50,30,0.06)] transition focus-within:border-accent/60 dark:border-white/[.12] dark:bg-[#262624] dark:shadow-[0_2px_16px_rgba(0,0,0,0.4)] dark:focus-within:border-accent/70 sm:gap-2 sm:p-1.5 sm:pl-4"
     >
       <svg
         className="h-4 w-4 shrink-0 text-zinc-400"
@@ -128,7 +128,7 @@ export function SearchBox() {
       <input
         ref={inputRef}
         type="text"
-        placeholder="输入关键字搜索（按 / 聚焦）"
+        placeholder="搜索…"
         value={searchQuery}
         onChange={(event) => setSearchQuery(event.target.value)}
         autoComplete="off"
@@ -137,7 +137,7 @@ export function SearchBox() {
       />
       <button
         type="submit"
-        className="shrink-0 rounded-full bg-accent px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="shrink-0 rounded-full bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-4 sm:py-2"
       >
         搜索
       </button>

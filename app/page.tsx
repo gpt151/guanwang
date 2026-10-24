@@ -30,11 +30,11 @@ export default async function Home() {
       <StandbyTitle />
       <ParticleTrail />
 
-      <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-gradient-to-b from-zinc-100 via-zinc-50 to-zinc-100 px-5 py-10 font-sans dark:from-zinc-950 dark:via-[#1b1a18] dark:to-zinc-950 sm:px-6 sm:py-16">
-        <main className="relative z-10 grid w-full max-w-3xl gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-gradient-to-b from-zinc-100 via-zinc-50 to-zinc-100 px-4 py-8 font-sans dark:from-zinc-950 dark:via-[#1b1a18] dark:to-zinc-950 sm:gap-5 sm:px-6 sm:py-12 md:gap-6 md:py-16">
+        <main className="relative z-10 grid w-full max-w-3xl gap-4 sm:gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           {/* 左栏：身份卡 */}
           <section
-            className={`flex flex-col justify-between gap-8 p-7 ${CARD_CLASS}`}
+            className={`flex flex-col justify-between gap-6 p-5 sm:gap-8 sm:p-7 ${CARD_CLASS}`}
           >
             <div className="flex flex-col items-center gap-3 text-center">
               <Image
@@ -43,10 +43,10 @@ export default async function Home() {
                 width={96}
                 height={96}
                 priority
-                className="h-24 w-24 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/10"
+                className="h-20 w-20 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/10 sm:h-24 sm:w-24"
               />
               <div className="flex flex-col gap-1">
-                <h1 className="font-serif text-3xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+                <h1 className="font-serif text-2xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-3xl">
                   Youzai
                 </h1>
                 <span className="text-xs font-medium text-zinc-400 dark:text-zinc-500">
@@ -57,7 +57,7 @@ export default async function Home() {
             </div>
 
             {/* 底部：时钟 + 音乐控制 */}
-            <div className="flex items-end justify-between border-t border-black/[.06] pt-4 dark:border-white/[.08]">
+            <div className="flex items-end justify-between border-t border-black/[.06] pt-3 dark:border-white/[.08] sm:pt-4">
               <Clock />
               <div className="flex gap-2">
                 <MusicToggle />
@@ -67,7 +67,7 @@ export default async function Home() {
           </section>
 
           {/* 右栏：操作区 */}
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-4 sm:gap-5">
             {/* 聚合搜索 */}
             <SearchBox />
 
@@ -102,7 +102,7 @@ export default async function Home() {
 
             {/* 相关站点 */}
             <section
-              className={`flex flex-col gap-3 p-4 ${CARD_CLASS}`}
+              className={`flex flex-col gap-2.5 p-3 sm:gap-3 sm:p-4 ${CARD_CLASS}`}
             >
               <span className="text-xs font-medium text-zinc-400 dark:text-zinc-500">
                 友链
@@ -134,7 +134,7 @@ export default async function Home() {
 
         {/* 评论区 */}
         <section
-          className={`relative z-10 w-full max-w-3xl ${CARD_CLASS}`}
+          className={`relative z-10 w-full max-w-3xl overflow-hidden ${CARD_CLASS}`}
         >
           <CommentSection />
         </section>

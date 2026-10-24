@@ -36,7 +36,7 @@ export function Hitokoto({ initialQuote }: { initialQuote: string }) {
       onClick={() => void refreshQuote()}
       title="点击换一句"
       aria-label="换一句一言"
-      className="group max-w-full cursor-pointer rounded-2xl border border-black/[.06] bg-zinc-100 px-4 py-2.5 font-serif text-[0.875rem] leading-relaxed text-zinc-600 transition-colors hover:bg-zinc-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:border-white/[.08] dark:bg-white/[.06] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+      className="group max-w-full cursor-pointer rounded-2xl border border-black/[.06] bg-zinc-100 px-3 py-2 font-serif text-[0.8125rem] leading-relaxed text-zinc-600 transition-colors hover:bg-zinc-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:border-white/[.08] dark:bg-white/[.06] dark:text-zinc-300 dark:hover:bg-white/[.1] sm:px-4 sm:py-2.5 sm:text-[0.875rem]"
     >
       <span className="inline-flex items-center gap-1.5">
         <span className={isLoading ? "animate-pulse" : undefined}>{quote}</span>

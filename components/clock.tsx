@@ -35,11 +35,11 @@ export function Clock() {
   }, []);
 
   return (
-    <div className="flex flex-col gap-1">
-      <span className="font-mono text-[1.75rem] font-semibold leading-none tracking-tight tabular-nums text-zinc-950 dark:text-zinc-50">
+    <div className="flex flex-col gap-0.5 sm:gap-1">
+      <span className="font-mono text-xl font-semibold leading-none tracking-tight tabular-nums text-zinc-950 dark:text-zinc-50 sm:text-[1.75rem]">
         {clock}
       </span>
-      <span className="text-[0.8125rem] font-medium text-zinc-500 dark:text-zinc-400">
+      <span className="text-[0.6875rem] font-medium text-zinc-500 dark:text-zinc-400 sm:text-[0.8125rem]">
         {dateGreeting}
       </span>
     </div>
