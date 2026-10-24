@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export function Announcement({
   initialContent = "",
@@ -9,7 +9,6 @@ export function Announcement({
 }) {
   const [content, setContent] = useState(initialContent);
   const [isOpen, setIsOpen] = useState(false);
-  const [hasInitialized, setHasInitialized] = useState(false);
 
   // 从服务端 API 获取最新公告（确保后台刚保存后首页无须重构也能立即拿到）
   useEffect(() => {
@@ -33,7 +32,6 @@ export function Announcement({
           } else {
             setIsOpen(false);
           }
-          setHasInitialized(true);
         }
       } catch {
         if (!ignore && initialContent.trim()) {
@@ -43,7 +41,6 @@ export function Announcement({
           if (!dismissed) {
             setIsOpen(true);
           }
-          setHasInitialized(true);
         }
       }
     };
@@ -54,31 +51,9 @@ export function Announcement({
     };
   }, [initialContent]);
 
-  // 如果初始有内容且尚未弹窗，立即展示弹窗（避免等待 fetch 的瞬间空白）
-  useEffect(() => {
-    if (initialContent.trim() && !hasInitialized) {
-      const dismissed = sessionStorage.getItem(
-        `dismissed_announcement_${encodeURIComponent(initialContent.trim())}`,
-      );
-      if (!dismissed) {
-        setIsOpen(true);
-      }
-    }
-  }, [initialContent, hasInitialized]);
+  // 如果初始有内容且尚未弹窗，在挂载时由 fetchLatest 统一检查 sessionStorage 并呈现
 
-  // ESC 键关闭弹窗
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        closeModal();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, content]);
-
-  const closeModal = () => {
+  const closeModal = useCallback(() => {
     setIsOpen(false);
     if (content) {
       try {
@@ -90,7 +65,19 @@ export function Announcement({
         // 忽略 storage 配额错误
       }
     }
-  };
+  }, [content]);
+
+  // ESC 键关闭弹窗
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        closeModal();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, closeModal]);
 
   const openModal = () => {
     setIsOpen(true);

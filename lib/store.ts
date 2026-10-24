@@ -37,6 +37,8 @@ export type SiteData = {
   comments: Comment[];
   visits: number;
   adminPassword: string;
+  proxyPassword?: string;
+  proxyEnabled?: boolean;
   announcement: string;
 };
 
@@ -98,6 +100,8 @@ type JsonCache = {
   comments: Comment[];
   visits: number;
   adminPassword: string;
+  proxyPassword?: string;
+  proxyEnabled?: boolean;
   announcement: string;
 };
 
@@ -120,6 +124,10 @@ async function jsonLoad(): Promise<JsonCache> {
         typeof parsed.adminPassword === "string" && parsed.adminPassword
           ? parsed.adminPassword
           : DEFAULT_ADMIN_PASSWORD,
+      proxyPassword:
+        typeof parsed.proxyPassword === "string" ? parsed.proxyPassword : "",
+      proxyEnabled:
+        typeof parsed.proxyEnabled === "boolean" ? parsed.proxyEnabled : true,
       announcement:
         typeof parsed.announcement === "string" ? parsed.announcement : "",
     };
@@ -129,6 +137,8 @@ async function jsonLoad(): Promise<JsonCache> {
       comments: [],
       visits: 0,
       adminPassword: DEFAULT_ADMIN_PASSWORD,
+      proxyPassword: "",
+      proxyEnabled: true,
       announcement: "",
     };
     await jsonPersist().catch(() => {
@@ -516,5 +526,90 @@ export async function updateAnnouncement(content: string): Promise<void> {
 
   const data = await jsonLoad();
   data.announcement = content;
+  await jsonPersist();
+}
+
+// ===== 代理访问密码 =====
+
+export async function readProxyPassword(): Promise<string> {
+  // 1. 优先从环境变量读取
+  if (process.env.PROXY_PASSWORD) {
+    return process.env.PROXY_PASSWORD;
+  }
+
+  // 2. 数据库或 JSON 中的自定义 proxyPassword
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      SELECT value FROM settings WHERE key = 'proxy_password'`;
+    if (rows.length > 0 && rows[0].value) {
+      return String(rows[0].value);
+    }
+  } else {
+    const data = await jsonLoad();
+    if (data.proxyPassword) {
+      return data.proxyPassword;
+    }
+  }
+
+  // 3. 未单独设置时，默认使用后台管理员密码
+  return readAdminPassword();
+}
+
+export async function updateProxyPassword(password: string): Promise<void> {
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    await client`
+      INSERT INTO settings (key, value)
+      VALUES ('proxy_password', ${password})
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    return;
+  }
+
+  const data = await jsonLoad();
+  data.proxyPassword = password;
+  await jsonPersist();
+}
+
+// ===== 代理开关控制 =====
+
+export async function readProxyEnabled(): Promise<boolean> {
+  // 1. 优先读取环境变量 PROXY_ENABLED (如 "true" / "false")
+  if (process.env.PROXY_ENABLED !== undefined) {
+    return process.env.PROXY_ENABLED === "true" || process.env.PROXY_ENABLED === "1";
+  }
+
+  // 2. 从数据库读取
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      SELECT value FROM settings WHERE key = 'proxy_enabled'`;
+    if (rows.length > 0) {
+      return rows[0].value === "true" || rows[0].value === "1";
+    }
+    return true;
+  }
+
+  // 3. 从 JSON 读取（默认为 true 开启）
+  const data = await jsonLoad();
+  return data.proxyEnabled !== false;
+}
+
+export async function updateProxyEnabled(enabled: boolean): Promise<void> {
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    await client`
+      INSERT INTO settings (key, value)
+      VALUES ('proxy_enabled', ${enabled ? "true" : "false"})
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    return;
+  }
+
+  const data = await jsonLoad();
+  data.proxyEnabled = enabled;
   await jsonPersist();
 }

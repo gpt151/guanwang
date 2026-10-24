@@ -71,6 +71,15 @@ export default function AdminPage() {
   const [announcementDraft, setAnnouncementDraft] = useState("");
   const [savingAnnouncement, setSavingAnnouncement] = useState(false);
   const [showAnnouncementPreview, setShowAnnouncementPreview] = useState(false);
+  // 代理安全配置状态
+  const [proxyPwd, setProxyPwd] = useState("");
+  const [proxyPwdDraft, setProxyPwdDraft] = useState("");
+  const [isEnvSet, setIsEnvSet] = useState(false);
+  const [isUsingAdminPwd, setIsUsingAdminPwd] = useState(true);
+  const [savingProxyPwd, setSavingProxyPwd] = useState(false);
+  const [showProxyPwd, setShowProxyPwd] = useState(false);
+  const [proxyEnabled, setProxyEnabled] = useState(true);
+  const [togglingProxy, setTogglingProxy] = useState(false);
   const { notify, toast, visible } = useToast();
 
   // 检查登录状态
@@ -89,11 +98,12 @@ export default function AdminPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const [linksRes, visitsRes, commentsRes, annRes] = await Promise.all([
+      const [linksRes, visitsRes, commentsRes, annRes, proxyRes] = await Promise.all([
         fetch("/api/friend-links"),
         fetch("/api/visits"),
         fetch("/api/comments"),
         fetch("/api/announcement"),
+        fetch("/api/proxy-password"),
       ]);
 
       const linksData = (await linksRes.json()) as { friendLinks?: FriendLink[] };
@@ -108,6 +118,22 @@ export default function AdminPage() {
       setComments(commentList);
       setAnnouncement(annText);
       setAnnouncementDraft(annText);
+
+      if (proxyRes.ok) {
+        const proxyData = (await proxyRes.json()) as {
+          proxyPassword?: string;
+          isEnvSet?: boolean;
+          isUsingAdminPassword?: boolean;
+          proxyEnabled?: boolean;
+        };
+        const activePwd = proxyData.proxyPassword ?? "";
+        setProxyPwd(activePwd);
+        setProxyPwdDraft(activePwd);
+        setIsEnvSet(proxyData.isEnvSet ?? false);
+        setIsUsingAdminPwd(proxyData.isUsingAdminPassword ?? false);
+        setProxyEnabled(proxyData.proxyEnabled ?? true);
+      }
+
       setStats({
         visits: visitsData.visits ?? 0,
         commentCount: commentList.length,
@@ -209,6 +235,70 @@ export default function AdminPage() {
       notify("公告保存失败");
     } finally {
       setSavingAnnouncement(false);
+    }
+  };
+
+  // ===== 代理密钥 =====
+  const handleSaveProxyPassword = async () => {
+    setSavingProxyPwd(true);
+    try {
+      const res = await fetch("/api/proxy-password", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: proxyPwdDraft.trim() }),
+      });
+
+      const data = (await res.json()) as { ok?: boolean; proxyPassword?: string; error?: string };
+
+      if (handleUnauthorized(res.status)) {
+        return;
+      }
+
+      if (!res.ok || !data.ok) {
+        notify(data.error ?? "代理密钥更新失败");
+        return;
+      }
+
+      const updated = data.proxyPassword ?? proxyPwdDraft.trim();
+      setProxyPwd(updated);
+      setProxyPwdDraft(updated);
+      setIsUsingAdminPwd(false);
+      notify("代理密钥已更新");
+    } catch {
+      notify("代理密钥更新失败");
+    } finally {
+      setSavingProxyPwd(false);
+    }
+  };
+
+  // ===== 代理服务开启/关闭切换 =====
+  const handleToggleProxy = async (nextState: boolean) => {
+    setTogglingProxy(true);
+    try {
+      const res = await fetch("/api/proxy-password", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: nextState }),
+      });
+
+      const data = (await res.json()) as { ok?: boolean; proxyEnabled?: boolean; error?: string };
+
+      if (handleUnauthorized(res.status)) {
+        return;
+      }
+
+      if (!res.ok || !data.ok) {
+        notify(data.error ?? "切换代理状态失败");
+        return;
+      }
+
+      const active = data.proxyEnabled ?? nextState;
+      setProxyEnabled(active);
+      notify(active ? "代理服务已开启" : "代理服务已关闭（完全阻断）");
+    } catch {
+      notify("切换代理状态失败");
+    } finally {
+      setTogglingProxy(false);
     }
   };
 
@@ -607,6 +697,154 @@ export default function AdminPage() {
                     {savingAnnouncement ? "保存中…" : "保存公告"}
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 代理安全与备案防扫描配置 */}
+        <section className="rounded-3xl border border-black/[.08] bg-white p-5 shadow-sm dark:border-white/[.12] dark:bg-[#262624]">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                  代理服务与防扫描控制
+                </h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                    proxyEnabled
+                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                      : "bg-red-500/10 text-red-600 dark:text-red-400"
+                  }`}
+                >
+                  {proxyEnabled ? "● 服务开启中 (404伪装保护)" : "○ 服务已关闭 (彻底阻断)"}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-zinc-400 dark:text-zinc-500">
+                支持随时一键关闭代理；未授权或关闭时全量返回真实 404，全链路 URL 动态加密
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              {/* 开关 Switch */}
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  {proxyEnabled ? "开启" : "关闭"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleProxy(!proxyEnabled)}
+                  disabled={togglingProxy}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                    proxyEnabled ? "bg-emerald-600 dark:bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700"
+                  } ${togglingProxy ? "opacity-50" : ""}`}
+                  role="switch"
+                  aria-checked={proxyEnabled}
+                  title={proxyEnabled ? "点击关闭代理服务" : "点击开启代理服务"}
+                >
+                  <span className="sr-only">切换代理服务开启状态</span>
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                      proxyEnabled ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!proxyEnabled) {
+                    notify("代理服务当前已关闭，请先开启");
+                    return;
+                  }
+                  const targetUrl = `/yzproxy?pwd=${encodeURIComponent(proxyPwd)}`;
+                  window.open(targetUrl, "_blank");
+                }}
+                disabled={!proxyEnabled}
+                className="rounded-full border border-black/[.08] bg-zinc-100 px-3.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[.12] dark:bg-white/[.06] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+              >
+                直接打开终端 ↗
+              </button>
+            </div>
+          </div>
+
+          {loading ? (
+            <p className="text-sm text-zinc-400 dark:text-zinc-500">加载中…</p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {/* 关闭状态提示条 */}
+              {!proxyEnabled && (
+                <div className="flex items-start gap-2.5 rounded-2xl border border-red-500/20 bg-red-500/5 p-3.5 text-xs leading-relaxed text-red-700 dark:text-red-400">
+                  <span className="mt-0.5 text-sm">🔒</span>
+                  <div>
+                    <b>代理服务当前已彻底关闭</b>：外部任何请求（包括携带密码或尝试激活）均被强制重定向为真实的 404 伪装页面，任何代理流量均无法穿透，确保域名在检查期间 100% 安全。
+                  </div>
+                </div>
+              )}
+              <div className="rounded-2xl bg-zinc-50 p-4 dark:bg-white/[.03]">
+                <label className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  代理访问密钥 (Proxy Key)
+                  {isEnvSet && (
+                    <span className="ml-2 text-xs text-amber-600 dark:text-amber-400">
+                      (由环境变量 PROXY_PASSWORD 设定)
+                    </span>
+                  )}
+                  {!isEnvSet && isUsingAdminPwd && (
+                    <span className="ml-2 text-xs text-zinc-400 dark:text-zinc-500">
+                      (当前默认同步管理员密码)
+                    </span>
+                  )}
+                </label>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type={showProxyPwd ? "text" : "password"}
+                      value={proxyPwdDraft}
+                      onChange={(e) => setProxyPwdDraft(e.target.value)}
+                      disabled={isEnvSet}
+                      placeholder="设置独立代理访问密钥，留空恢复同步管理员密码"
+                      className="w-full rounded-xl border border-black/[.08] bg-white px-3.5 py-2 pr-16 text-sm text-zinc-950 placeholder:text-zinc-400 focus:outline-2 focus:outline-zinc-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-50"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowProxyPwd((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                    >
+                      {showProxyPwd ? "隐藏" : "显示"}
+                    </button>
+                  </div>
+                  {!isEnvSet && (
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveProxyPassword()}
+                      disabled={savingProxyPwd || proxyPwdDraft.trim() === proxyPwd}
+                      className="shrink-0 rounded-xl bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-zinc-950"
+                    >
+                      {savingProxyPwd ? "保存中…" : "更新密钥"}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 使用安全说明 */}
+              <div className="rounded-2xl border border-black/[.06] bg-zinc-50/70 p-4 text-xs leading-relaxed text-zinc-500 dark:border-white/[.08] dark:bg-white/[.02] dark:text-zinc-400">
+                <div className="mb-1 font-semibold text-zinc-700 dark:text-zinc-300">
+                  🛡️ 备案域名防扫描指南：
+                </div>
+                <ul className="list-inside list-disc space-y-1">
+                  <li>
+                    <b>404 伪装阻断</b>：未授权访问 <code>/yzproxy</code> 会返回真实的 404 状态码及 Next.js 页面，管局或爬虫无法识别代理。
+                  </li>
+                  <li>
+                    <b>隐蔽激活方法</b>：访问 <code>/yzproxy</code> 时，双击页面上的 “404” 或按快捷键 <code>Ctrl + Shift + P</code> 即可呼出隐蔽解锁弹窗输入密钥。
+                  </li>
+                  <li>
+                    <b>一键解锁与免密凭证</b>：也可直接在浏览器访问 <code>/yzproxy?pwd=你的密钥</code>，验证成功后自动写入 30 天 HttpOnly 签名 Cookie，后续无须重复输入。
+                  </li>
+                  <li>
+                    <b>动态密文混淆</b>：页面访问全程启用 RC4 动态随机盐加密，CDN 日志与防火墙无法抓取到实际访问的目标网址（如 Google）。
+                  </li>
+                </ul>
               </div>
             </div>
           )}
