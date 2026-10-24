@@ -752,18 +752,23 @@ export default function AdminPage() {
 
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   if (!proxyEnabled) {
                     notify("代理服务当前已关闭，请先开启");
                     return;
                   }
-                  const targetUrl = `/yzproxy?pwd=${encodeURIComponent(proxyPwd)}`;
-                  window.open(targetUrl, "_blank");
+                  try {
+                    // 后台静默为当前浏览器签发 30 天免密凭据，直接进入，无需在 URL 携带密码
+                    await fetch("/api/proxy-password", { method: "POST" });
+                    window.open("/yzproxy", "_blank");
+                  } catch {
+                    window.open(`/yzproxy?pwd=${encodeURIComponent(proxyPwd)}`, "_blank");
+                  }
                 }}
                 disabled={!proxyEnabled}
                 className="rounded-full border border-black/[.08] bg-zinc-100 px-3.5 py-1.5 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[.12] dark:bg-white/[.06] dark:text-zinc-300 dark:hover:bg-white/[.1]"
               >
-                直接打开终端 ↗
+                授权并打开终端 ↗
               </button>
             </div>
           </div>
@@ -833,16 +838,16 @@ export default function AdminPage() {
                 </div>
                 <ul className="list-inside list-disc space-y-1">
                   <li>
-                    <b>404 伪装阻断</b>：未授权访问 <code>/yzproxy</code> 会返回真实的 404 状态码及 Next.js 页面，管局或爬虫无法识别代理。
+                    <b>纯净 404 伪装阻断</b>：未授权访问返回 100% 官方标准 404 页面，<b>彻底剔除任何输入框、弹窗和脚本</b>，查看网页源码 (View Source) 毫无破绽，爬虫与巡检完全无法感知代理。
                   </li>
                   <li>
-                    <b>隐蔽激活方法</b>：访问 <code>/yzproxy</code> 时，双击页面上的 “404” 或按快捷键 <code>Ctrl + Shift + P</code> 即可呼出隐蔽解锁弹窗输入密钥。
+                    <b>后台一键零痕迹打开</b>：直接点击右上角「授权并打开终端」，当前浏览器自动获发 30 天 HttpOnly 凭据，URL 不暴露任何密码参数。
                   </li>
                   <li>
-                    <b>一键解锁与免密凭证</b>：也可直接在浏览器访问 <code>/yzproxy?pwd=你的密钥</code>，验证成功后自动写入 30 天 HttpOnly 签名 Cookie，后续无须重复输入。
+                    <b>外部免后台访问</b>：在私密窗口或其他设备访问 <code>/yzproxy?pwd=密钥</code>，验证成功后自动 302 重定向并<b>立即擦除地址栏密码</b>，写入 30 天长效免密 Cookie。
                   </li>
                   <li>
-                    <b>动态密文混淆</b>：页面访问全程启用 RC4 动态随机盐加密，CDN 日志与防火墙无法抓取到实际访问的目标网址（如 Google）。
+                    <b>全量密文混淆</b>：网页所有请求自动走 RC4 动态随机盐加密，CDN 访问日志与网关防火墙无法嗅探实际访问的目标域名。
                   </li>
                 </ul>
               </div>

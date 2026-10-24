@@ -402,48 +402,32 @@ function rewriteSetCookie(cookieStr: string, isHttps: boolean): string {
 // 1. 双击 404 数字，或快捷键 Ctrl+Shift+P，或点击右下角极淡触发点调出解锁对话框
 // 2. 或在浏览器地址栏直接输入 /yzproxy?pwd=你的访问秘钥
 // ============================================================================
+// ============================================================================
+// 防扫描伪装 404 页面
+// 100% 还原官方 Next.js 原生 404 结构与样式，彻底剔除任何脚本、弹窗、输入框或代理关键字
+// 任何通过浏览器查看源码 (View Source)、curl 或安全巡检爬虫，均无法感知任何代理代码痕迹
+// ============================================================================
 function renderCamouflaged404Html(): Response {
   const html = `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <title>404: This page could not be found.</title>
   <style>
-    :root {
-      --bg: #ffffff;
-      --text: #000000;
-      --border: rgba(0, 0, 0, 0.3);
-      --card-bg: #ffffff;
-      --input-bg: #f5f5f5;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #000000;
-        --text: #ffffff;
-        --border: rgba(255, 255, 255, 0.3);
-        --card-bg: #1c1c1e;
-        --input-bg: #2c2c2e;
-      }
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: var(--bg);
-      color: var(--text);
+      color: #000;
+      background: #fff;
+      margin: 0;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       height: 100vh;
+      text-align: center;
       display: flex;
-      align-items: center;
-      justify-content: center;
-      user-select: none;
-    }
-    .wrapper {
-      display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
     }
-    h1 {
+    .code {
       display: inline-block;
       margin: 0 20px 0 0;
       padding-right: 23px;
@@ -451,184 +435,31 @@ function renderCamouflaged404Html(): Response {
       font-weight: 500;
       vertical-align: top;
       line-height: 49px;
-      border-right: 1px solid var(--border);
-      cursor: default;
+      border-right: 1px solid rgba(0, 0, 0, .3);
     }
     .msg {
       display: inline-block;
       text-align: left;
-      line-height: 49px;
-      height: 49px;
-      vertical-align: middle;
     }
-    h2 {
+    .msg h2 {
       font-size: 14px;
       font-weight: 400;
-      line-height: inherit;
+      line-height: 49px;
       margin: 0;
-      padding: 0;
     }
-    .stealth-dialog-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.6);
-      backdrop-filter: blur(8px);
-      align-items: center;
-      justify-content: center;
-      z-index: 9999;
-    }
-    .stealth-dialog {
-      width: 90%;
-      max-width: 360px;
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 24px;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.3);
-      user-select: auto;
-    }
-    .stealth-title {
-      font-size: 15px;
-      font-weight: 600;
-      margin-bottom: 16px;
-      text-align: center;
-      letter-spacing: -0.01em;
-    }
-    .stealth-input {
-      width: 100%;
-      padding: 10px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--input-bg);
-      color: var(--text);
-      font-size: 14px;
-      margin-bottom: 14px;
-      outline: none;
-    }
-    .stealth-btn {
-      width: 100%;
-      padding: 10px;
-      border-radius: 10px;
-      border: none;
-      background: var(--text);
-      color: var(--bg);
-      font-weight: 600;
-      font-size: 14px;
-      cursor: pointer;
-    }
-    .stealth-dot {
-      position: fixed;
-      bottom: 8px;
-      right: 8px;
-      width: 8px;
-      height: 8px;
-      opacity: 0.04;
-      cursor: pointer;
-    }
-    .stealth-dot:hover {
-      opacity: 0.25;
+    @media (prefers-color-scheme: dark) {
+      body { color: #fff; background: #000; }
+      .code { border-right-color: rgba(255, 255, 255, .3); }
     }
   </style>
 </head>
 <body>
-  <div class="wrapper">
-    <h1 id="title-404">404</h1>
+  <div>
+    <h1 class="code">404</h1>
     <div class="msg">
       <h2>This page could not be found.</h2>
     </div>
   </div>
-
-  <div class="stealth-dot" id="stealth-trigger"></div>
-
-  <div class="stealth-dialog-backdrop" id="stealth-modal">
-    <div class="stealth-dialog">
-      <div class="stealth-title">Terminal Verification</div>
-      <form id="auth-form">
-        <input type="password" id="auth-pwd" class="stealth-input" placeholder="输入访问密钥…" required autofocus autocomplete="current-password" />
-        <button type="submit" class="stealth-btn" id="auth-submit">验证并进入</button>
-      </form>
-    </div>
-  </div>
-
-  <script>
-    (function() {
-      var modal = document.getElementById('stealth-modal');
-      var triggerH1 = document.getElementById('title-404');
-      var triggerDot = document.getElementById('stealth-trigger');
-      var form = document.getElementById('auth-form');
-      var pwdInput = document.getElementById('auth-pwd');
-      var submitBtn = document.getElementById('auth-submit');
-
-      function showModal() {
-        modal.style.display = 'flex';
-        pwdInput.focus();
-      }
-
-      function hideModal() {
-        modal.style.display = 'none';
-      }
-
-      var clicks = 0;
-      triggerH1.addEventListener('click', function() {
-        clicks++;
-        if (clicks >= 2) {
-          showModal();
-          clicks = 0;
-        }
-        setTimeout(function() { clicks = 0; }, 1000);
-      });
-
-      triggerDot.addEventListener('click', showModal);
-
-      document.addEventListener('keydown', function(e) {
-        if (e.ctrlKey && e.shiftKey && (e.key === 'P' || e.key === 'p')) {
-          e.preventDefault();
-          showModal();
-        } else if (e.key === 'Escape' && modal.style.display === 'flex') {
-          hideModal();
-        }
-      });
-
-      modal.addEventListener('click', function(e) {
-        if (e.target === modal) hideModal();
-      });
-
-      form.addEventListener('submit', function(e) {
-        e.preventDefault();
-        var key = pwdInput.value.trim();
-        if (!key) return;
-        submitBtn.disabled = true;
-        submitBtn.textContent = '验证中…';
-
-        fetch('/yzproxy?action=auth', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: key })
-        })
-        .then(function(res) {
-          if (res.ok) {
-            window.location.reload();
-          } else {
-            submitBtn.textContent = '密钥错误';
-            setTimeout(function() {
-              submitBtn.disabled = false;
-              submitBtn.textContent = '验证并进入';
-              pwdInput.value = '';
-              pwdInput.focus();
-            }, 1200);
-          }
-        })
-        .catch(function() {
-          submitBtn.textContent = '网络错误';
-          setTimeout(function() {
-            submitBtn.disabled = false;
-            submitBtn.textContent = '验证并进入';
-          }, 1200);
-        });
-      });
-    })();
-  </script>
 </body>
 </html>`;
 
@@ -968,16 +799,30 @@ async function handleProxy(request: Request): Promise<Response> {
 
   // 2. 鉴权判断
   let isAuthed = false;
-  let shouldSetCookie = false;
 
   // 2.1 检查 URL 参数密码（如 ?pwd=xxx 或 ?key=xxx）
   const queryPwd = urlObj.searchParams.get("pwd") || urlObj.searchParams.get("key");
   if (queryPwd) {
     if (queryPwd === secretKey) {
-      isAuthed = true;
-      shouldSetCookie = true;
+      // 密码验证成功：签发 30 天 HttpOnly 凭证，并立即 302 重定向擦除 URL 上的 ?pwd= 密码明文！
+      const authToken = await createProxyAuthToken(secretKey);
+      const targetUrl = extractTargetUrl(request, secretKey);
+      const redirectHeaders = new Headers({
+        "Set-Cookie": `${COOKIE_PROXY_AUTH}=${encodeURIComponent(authToken)}; Path=/; SameSite=Lax; Max-Age=2592000${isHttps ? "; Secure" : ""}; HttpOnly`,
+        "X-Robots-Tag": "noindex, nofollow, noarchive",
+        "Cache-Control": "no-store",
+      });
+
+      if (!targetUrl) {
+        redirectHeaders.set("Location", "/yzproxy");
+        return new Response(null, { status: 302, headers: redirectHeaders });
+      } else {
+        const cipherToken = encryptProxyUrl(targetUrl, secretKey);
+        redirectHeaders.set("Location", `/yzproxy?q=${encodeURIComponent(cipherToken)}`);
+        return new Response(null, { status: 302, headers: redirectHeaders });
+      }
     } else {
-      // 密码错误：故意延迟 300ms 防爆破后返回伪装 404
+      // 密码错误：故意延迟 300ms 防爆破后返回纯净 404
       await new Promise((resolve) => setTimeout(resolve, 300));
       return renderCamouflaged404Html();
     }
@@ -1005,39 +850,7 @@ async function handleProxy(request: Request): Promise<Response> {
     }
   }
 
-  // 2.4 处理隐蔽对话框发起的 POST 异步鉴权请求
-  if (
-    request.method === "POST" &&
-    (urlObj.searchParams.get("action") === "auth" ||
-      request.headers.get("content-type")?.includes("application/json"))
-  ) {
-    try {
-      const body = (await request.json()) as { password?: unknown };
-      const submittedPwd = typeof body.password === "string" ? body.password.trim() : "";
-      if (submittedPwd === secretKey) {
-        const authToken = await createProxyAuthToken(secretKey);
-        const headers = new Headers({
-          "Content-Type": "application/json; charset=utf-8",
-          "Set-Cookie": `${COOKIE_PROXY_AUTH}=${encodeURIComponent(authToken)}; Path=/; SameSite=Lax; Max-Age=2592000${isHttps ? "; Secure" : ""}; HttpOnly`,
-          "X-Robots-Tag": "noindex, nofollow, noarchive",
-        });
-        return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
-      } else {
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        return new Response(JSON.stringify({ error: "Invalid key" }), {
-          status: 401,
-          headers: { "Content-Type": "application/json" },
-        });
-      }
-    } catch {
-      return new Response(JSON.stringify({ error: "Bad request" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-  }
-
-  // 2.5 未授权请求：全量返回真实伪装 404 页面，确保合规探测与扫描工具无法感知代理存在
+  // 2.4 未授权请求：全量返回 100% 官方纯净 404 页面，源码零痕迹，确保合规探测与扫描工具无法感知代理存在
   if (!isAuthed) {
     return renderCamouflaged404Html();
   }
@@ -1047,15 +860,7 @@ async function handleProxy(request: Request): Promise<Response> {
 
   // 4. 如果没有指定目标 URL，渲染授权后的网络工作台控制面板
   if (!targetUrl) {
-    const consoleResponse = renderWebConsoleHtml(secretKey);
-    if (shouldSetCookie) {
-      const authToken = await createProxyAuthToken(secretKey);
-      consoleResponse.headers.append(
-        "Set-Cookie",
-        `${COOKIE_PROXY_AUTH}=${encodeURIComponent(authToken)}; Path=/; SameSite=Lax; Max-Age=2592000${isHttps ? "; Secure" : ""}; HttpOnly`,
-      );
-    }
-    return consoleResponse;
+    return renderWebConsoleHtml(secretKey);
   }
 
   // 5. 格式化目标 URL：自动补全协议
@@ -1198,15 +1003,6 @@ async function handleProxy(request: Request): Promise<Response> {
       "Set-Cookie",
       `${COOKIE_VISITED_SITE}=${encodeURIComponent(parsedTarget.origin)}; Path=/; SameSite=Lax${isHttps ? "; Secure" : ""}`,
     );
-
-    // 如果通过 ?pwd= 参数访问，顺带植入长效免密 Cookie
-    if (shouldSetCookie) {
-      const authToken = await createProxyAuthToken(secretKey);
-      responseHeaders.append(
-        "Set-Cookie",
-        `${COOKIE_PROXY_AUTH}=${encodeURIComponent(authToken)}; Path=/; SameSite=Lax; Max-Age=2592000${isHttps ? "; Secure" : ""}; HttpOnly`,
-      );
-    }
 
     // 处理 3xx 重定向：改写 Location 为加密形式，保持在 /yzproxy 内部且不泄露目标地址
     if (targetResponse.status >= 300 && targetResponse.status < 400) {

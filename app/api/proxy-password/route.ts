@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { isAdmin } from "@/lib/auth";
+import { createProxyAuthToken } from "@/lib/proxy-crypto";
 import {
   readAdminPassword,
   readProxyEnabled,
@@ -28,6 +29,29 @@ export async function GET() {
     proxyPassword: currentProxyPassword,
     proxyEnabled,
   });
+}
+
+// 管理员一键免密授权：为当前管理员签发 30 天 HttpOnly 凭据，打开终端时无需在 URL 中携带任何密码
+export async function POST() {
+  const authed = await isAdmin();
+  if (!authed) {
+    return NextResponse.json({ error: "未登录" }, { status: 401 });
+  }
+
+  const currentProxyPassword = await readProxyPassword();
+  const token = await createProxyAuthToken(currentProxyPassword);
+
+  const response = NextResponse.json({ ok: true });
+  response.cookies.set({
+    name: "__yz_auth__",
+    value: token,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 30 * 24 * 60 * 60, // 30 天
+  });
+  return response;
 }
 
 export async function PUT(request: Request) {
