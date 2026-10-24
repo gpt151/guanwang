@@ -301,9 +301,10 @@ function rewriteHtml(htmlContent: string, baseUrl: string): string {
 
   let rewritten = htmlContent;
 
-  // 1. 剥离 SRI 完整性校验属性（防止浏览器校验哈希失败而拦截已改写的 JS / CSS）
+  // 1. 剥离 SRI 完整性校验属性与 HTML 内部的 CSP meta 标签
   rewritten = rewritten.replace(/\s+integrity\s*=\s*(["']).*?\1/gi, "");
   rewritten = rewritten.replace(/\s+nonce\s*=\s*(["']).*?\1/gi, "");
+  rewritten = rewritten.replace(/<meta[^>]*http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/gi, "");
 
   // 2. 改写 style 标签内的 CSS 样式
   rewritten = rewritten.replace(
@@ -340,15 +341,13 @@ function rewriteHtml(htmlContent: string, baseUrl: string): string {
     },
   );
 
-  // 6. 在 <head> 开头注入 base 与运行时 Hook
+  // 6. 在 <head> 开头注入客户端运行时 Hook（不注入 base 标签以避免 CSP base-uri 拦截）
   const hookScript = generateClientHookScript(baseUrl);
-  const baseTag = `\n<base href="${baseUrl}">\n`;
-  const injectPayload = `${baseTag}${hookScript}`;
 
   if (/<head\b[^>]*>/i.test(rewritten)) {
-    rewritten = rewritten.replace(/(<head\b[^>]*>)/i, `$1${injectPayload}`);
+    rewritten = rewritten.replace(/(<head\b[^>]*>)/i, `$1\n${hookScript}\n`);
   } else {
-    rewritten = injectPayload + rewritten;
+    rewritten = `${hookScript}\n${rewritten}`;
   }
 
   return rewritten;
@@ -757,6 +756,24 @@ async function handleProxy(request: Request): Promise<Response> {
           headers: responseHeaders,
         });
       }
+    }
+
+    // 明确清除所有安全策略头，确保代理内容正常运行
+    responseHeaders.delete("content-security-policy");
+    responseHeaders.delete("content-security-policy-report-only");
+    responseHeaders.delete("x-frame-options");
+    responseHeaders.delete("strict-transport-security");
+
+    // 0. 特殊状态码（204 No Content, 205 Reset Content, 304 Not Modified）在 Fetch 规范中必须无 body！
+    if (
+      targetResponse.status === 204 ||
+      targetResponse.status === 205 ||
+      targetResponse.status === 304
+    ) {
+      return new Response(null, {
+        status: targetResponse.status,
+        headers: responseHeaders,
+      });
     }
 
     const contentType = targetResponse.headers.get("content-type") || "";

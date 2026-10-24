@@ -39,7 +39,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/:path*",
+        // 仅对非 yzproxy 路由启用严格安全头与 CSP（避免破坏代理目标网页与搜索引擎的正常脚本执行）
+        source: "/((?!yzproxy).*)",
         headers:
           process.env.NODE_ENV === "production"
             ? [
