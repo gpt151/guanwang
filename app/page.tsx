@@ -22,6 +22,8 @@ const QUICK_LINKS = [
 const CARD_CLASS =
   "rounded-3xl border border-black/[.08] bg-white shadow-[0_2px_16px_rgba(60,50,30,0.06)] dark:border-white/[.12] dark:bg-[#262624] dark:shadow-[0_2px_16px_rgba(0,0,0,0.4)]";
 
+export const dynamic = "force-dynamic";
+
 export default async function Home() {
   const initialQuote = await fetchHitokoto({ revalidate: 60 });
   const data = await readData();
@@ -133,12 +135,8 @@ export default async function Home() {
           </div>
         </main>
 
-        {/* 公告 */}
-        {data.announcement && (
-          <div className="relative z-10 w-full max-w-3xl">
-            <Announcement content={data.announcement} />
-          </div>
-        )}
+        {/* 首页弹窗公告 */}
+        <Announcement initialContent={data.announcement} />
 
         {/* 评论区 */}
         <section

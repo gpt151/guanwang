@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 
 import { isAdmin } from "@/lib/auth";
@@ -41,6 +42,7 @@ export async function PUT(request: Request) {
 
   try {
     await updateAnnouncement(content);
+    revalidatePath("/");
     return NextResponse.json({ ok: true, announcement: content });
   } catch {
     return NextResponse.json({ error: "公告更新失败" }, { status: 500 });
