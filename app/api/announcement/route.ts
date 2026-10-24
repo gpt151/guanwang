@@ -32,10 +32,10 @@ export async function PUT(request: Request) {
 
   const content = typeof body.content === "string" ? body.content.trim() : "";
 
-  // 允许清空公告（content 为空字符串）
-  if (content.length > 500) {
+  // 允许清空公告（content 为空字符串），支持 HTML 格式，上限扩展为 5000 字符
+  if (content.length > 5000) {
     return NextResponse.json(
-      { error: "公告内容不能超过 500 字" },
+      { error: "公告内容不能超过 5000 字" },
       { status: 400 },
     );
   }

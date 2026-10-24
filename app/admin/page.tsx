@@ -70,6 +70,7 @@ export default function AdminPage() {
   const [announcement, setAnnouncement] = useState("");
   const [announcementDraft, setAnnouncementDraft] = useState("");
   const [savingAnnouncement, setSavingAnnouncement] = useState(false);
+  const [showAnnouncementPreview, setShowAnnouncementPreview] = useState(false);
   const { notify, toast, visible } = useToast();
 
   // 检查登录状态
@@ -471,25 +472,116 @@ export default function AdminPage() {
 
         {/* 公告管理 */}
         <section className="rounded-3xl border border-black/[.08] bg-white p-5 shadow-sm dark:border-white/[.12] dark:bg-[#262624]">
-          <h2 className="mb-4 text-sm font-medium text-zinc-500 dark:text-zinc-400">
-            首页公告
-          </h2>
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                首页公告管理
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-400 dark:text-zinc-500">
+                支持纯文本及 HTML 标签（如链接、图片、加粗、颜色），首页以弹窗展示
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAnnouncementPreview((prev) => !prev)}
+              className="rounded-full border border-black/[.08] bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:border-white/[.12] dark:bg-white/[.06] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+            >
+              {showAnnouncementPreview ? "隐藏预览" : "实时 HTML 预览"}
+            </button>
+          </div>
 
           {loading ? (
             <p className="text-sm text-zinc-400 dark:text-zinc-500">加载中…</p>
           ) : (
             <div className="flex flex-col gap-3">
+              {/* HTML 快捷标签插入条 */}
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-zinc-400 dark:text-zinc-500">快捷插入:</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAnnouncementDraft(
+                      (prev) => prev + '<a href="https://" target="_blank">链接文字</a>',
+                    )
+                  }
+                  className="rounded-md bg-zinc-100 px-2 py-1 text-zinc-700 hover:bg-zinc-200 dark:bg-white/[.05] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+                  title="插入超链接"
+                >
+                  + 超链接
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAnnouncementDraft((prev) => prev + "<b>加粗文字</b>")
+                  }
+                  className="rounded-md bg-zinc-100 px-2 py-1 text-zinc-700 hover:bg-zinc-200 dark:bg-white/[.05] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+                  title="插入加粗"
+                >
+                  + 加粗
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAnnouncementDraft(
+                      (prev) => prev + '<span style="color:#d97757">强调文字</span>',
+                    )
+                  }
+                  className="rounded-md bg-zinc-100 px-2 py-1 text-zinc-700 hover:bg-zinc-200 dark:bg-white/[.05] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+                  title="插入主题色文字"
+                >
+                  + 强调色
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAnnouncementDraft((prev) => prev + "<br/>")
+                  }
+                  className="rounded-md bg-zinc-100 px-2 py-1 text-zinc-700 hover:bg-zinc-200 dark:bg-white/[.05] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+                  title="插入换行"
+                >
+                  + 换行
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAnnouncementDraft(
+                      (prev) => prev + '<img src="https://" alt="图片" style="max-width:100%;border-radius:12px;" />',
+                    )
+                  }
+                  className="rounded-md bg-zinc-100 px-2 py-1 text-zinc-700 hover:bg-zinc-200 dark:bg-white/[.05] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+                  title="插入图片"
+                >
+                  + 图片
+                </button>
+              </div>
+
               <textarea
                 value={announcementDraft}
                 onChange={(e) => setAnnouncementDraft(e.target.value)}
-                maxLength={500}
-                rows={4}
-                placeholder="输入公告内容（留空则不显示公告）…"
-                className="w-full resize-none rounded-xl border border-black/[.08] bg-zinc-100 px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-400 focus:outline-2 focus:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-200 dark:placeholder:text-zinc-500"
+                maxLength={5000}
+                rows={5}
+                placeholder="输入公告内容，支持普通文本及 <a>、<b>、<span>、<br>、<img> 等 HTML 标签（留空则关闭弹窗）…"
+                className="w-full resize-none font-mono rounded-xl border border-black/[.08] bg-zinc-100 px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-400 focus:outline-2 focus:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-200 dark:placeholder:text-zinc-500"
               />
+
+              {/* 实时 HTML 预览框 */}
+              {showAnnouncementPreview && (
+                <div className="rounded-2xl border border-black/[.08] bg-zinc-50/80 p-4 dark:border-white/[.1] dark:bg-white/[.02]">
+                  <div className="mb-2 text-xs font-medium text-zinc-400 dark:text-zinc-500">
+                    弹窗渲染预览效果:
+                  </div>
+                  <div
+                    className="whitespace-pre-wrap break-words rounded-xl bg-white p-4 text-sm leading-relaxed text-zinc-700 shadow-sm dark:bg-[#1f1e1d] dark:text-zinc-200 [&_a]:font-medium [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:opacity-80 [&_b]:font-semibold [&_strong]:font-semibold [&_h1]:text-lg [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_h3]:text-sm [&_h3]:font-bold [&_img]:my-2 [&_img]:max-w-full [&_img]:rounded-xl [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:border-accent/40 [&_blockquote]:pl-3 [&_blockquote]:italic [&_code]:rounded [&_code]:bg-zinc-200/60 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs dark:[&_code]:bg-white/10"
+                    dangerouslySetInnerHTML={{
+                      __html: announcementDraft || "<span class='text-zinc-400'>（暂无内容）</span>",
+                    }}
+                  />
+                </div>
+              )}
+
               <div className="flex items-center justify-between">
                 <span className="text-xs text-zinc-400 dark:text-zinc-500">
-                  {announcementDraft.length} / 500
+                  {announcementDraft.length} / 5000
                   {announcement !== announcementDraft.trim() && (
                     <span className="ml-2 text-accent">· 未保存</span>
                   )}
@@ -503,7 +595,7 @@ export default function AdminPage() {
                       }}
                       className="rounded-full px-4 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
                     >
-                      清除公告
+                      清空内容
                     </button>
                   )}
                   <button

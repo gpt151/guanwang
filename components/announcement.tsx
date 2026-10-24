@@ -206,11 +206,12 @@ export function Announcement({
               </button>
             </div>
 
-            {/* 公告正文内容 */}
+            {/* 公告正文内容（支持 HTML 富文本渲染） */}
             <div className="mt-5 max-h-[55vh] overflow-y-auto pr-1">
-              <div className="whitespace-pre-wrap break-words rounded-2xl bg-zinc-50 p-4 text-sm leading-relaxed text-zinc-700 dark:bg-white/[.04] dark:text-zinc-200">
-                {content}
-              </div>
+              <div
+                className="whitespace-pre-wrap break-words rounded-2xl bg-zinc-50 p-4 text-sm leading-relaxed text-zinc-700 dark:bg-white/[.04] dark:text-zinc-200 [&_a]:font-medium [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:opacity-80 [&_b]:font-semibold [&_strong]:font-semibold [&_h1]:text-lg [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_h3]:text-sm [&_h3]:font-bold [&_img]:my-2 [&_img]:max-w-full [&_img]:rounded-xl [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:border-accent/40 [&_blockquote]:pl-3 [&_blockquote]:italic [&_code]:rounded [&_code]:bg-zinc-200/60 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs dark:[&_code]:bg-white/10"
+                dangerouslySetInnerHTML={{ __html: content }}
+              />
             </div>
 
             {/* 底部操作区 */}
