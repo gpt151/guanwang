@@ -66,6 +66,10 @@ export default function AdminPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editNickname, setEditNickname] = useState("");
   const [editContent, setEditContent] = useState("");
+  // 公告状态
+  const [announcement, setAnnouncement] = useState("");
+  const [announcementDraft, setAnnouncementDraft] = useState("");
+  const [savingAnnouncement, setSavingAnnouncement] = useState(false);
   const { notify, toast, visible } = useToast();
 
   // 检查登录状态
@@ -84,20 +88,25 @@ export default function AdminPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const [linksRes, visitsRes, commentsRes] = await Promise.all([
+      const [linksRes, visitsRes, commentsRes, annRes] = await Promise.all([
         fetch("/api/friend-links"),
         fetch("/api/visits"),
         fetch("/api/comments"),
+        fetch("/api/announcement"),
       ]);
 
       const linksData = (await linksRes.json()) as { friendLinks?: FriendLink[] };
       const visitsData = (await visitsRes.json()) as { visits?: number };
       const commentsData = (await commentsRes.json()) as { comments?: Comment[] };
+      const annData = (await annRes.json()) as { announcement?: string };
 
       const friendLinks = linksData.friendLinks ?? [];
       const commentList = commentsData.comments ?? [];
+      const annText = annData.announcement ?? "";
       setLinks(friendLinks);
       setComments(commentList);
+      setAnnouncement(annText);
+      setAnnouncementDraft(annText);
       setStats({
         visits: visitsData.visits ?? 0,
         commentCount: commentList.length,
@@ -168,6 +177,38 @@ export default function AdminPage() {
       return true;
     }
     return false;
+  };
+
+  // ===== 公告 =====
+  const handleSaveAnnouncement = async () => {
+    setSavingAnnouncement(true);
+    try {
+      const res = await fetch("/api/announcement", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: announcementDraft.trim() }),
+      });
+
+      const data = (await res.json()) as { ok?: boolean; announcement?: string; error?: string };
+
+      if (handleUnauthorized(res.status)) {
+        return;
+      }
+
+      if (!res.ok || !data.ok) {
+        notify(data.error ?? "公告保存失败");
+        return;
+      }
+
+      const saved = data.announcement ?? announcementDraft.trim();
+      setAnnouncement(saved);
+      setAnnouncementDraft(saved);
+      notify(announcementDraft.trim() ? "公告已更新" : "公告已清除");
+    } catch {
+      notify("公告保存失败");
+    } finally {
+      setSavingAnnouncement(false);
+    }
   };
 
   // ===== 友链 =====
@@ -422,6 +463,57 @@ export default function AdminPage() {
                 </div>
                 <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                   友链数
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 公告管理 */}
+        <section className="rounded-3xl border border-black/[.08] bg-white p-5 shadow-sm dark:border-white/[.12] dark:bg-[#262624]">
+          <h2 className="mb-4 text-sm font-medium text-zinc-500 dark:text-zinc-400">
+            首页公告
+          </h2>
+
+          {loading ? (
+            <p className="text-sm text-zinc-400 dark:text-zinc-500">加载中…</p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <textarea
+                value={announcementDraft}
+                onChange={(e) => setAnnouncementDraft(e.target.value)}
+                maxLength={500}
+                rows={4}
+                placeholder="输入公告内容（留空则不显示公告）…"
+                className="w-full resize-none rounded-xl border border-black/[.08] bg-zinc-100 px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-400 focus:outline-2 focus:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-200 dark:placeholder:text-zinc-500"
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                  {announcementDraft.length} / 500
+                  {announcement !== announcementDraft.trim() && (
+                    <span className="ml-2 text-accent">· 未保存</span>
+                  )}
+                </span>
+                <div className="flex gap-2">
+                  {announcement && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAnnouncementDraft("");
+                      }}
+                      className="rounded-full px-4 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                    >
+                      清除公告
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveAnnouncement()}
+                    disabled={savingAnnouncement || announcement === announcementDraft.trim()}
+                    className="rounded-full bg-zinc-950 px-5 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-zinc-950"
+                  >
+                    {savingAnnouncement ? "保存中…" : "保存公告"}
+                  </button>
                 </div>
               </div>
             </div>

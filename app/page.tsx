@@ -1,5 +1,6 @@
 import Image from "next/image";
 
+import { Announcement } from "@/components/announcement";
 import { Clock } from "@/components/clock";
 import { CommentSection } from "@/components/comment-section";
 import { CopyQQButton } from "@/components/copy-qq-button";
@@ -131,6 +132,13 @@ export default async function Home() {
             </section>
           </div>
         </main>
+
+        {/* 公告 */}
+        {data.announcement && (
+          <div className="relative z-10 w-full max-w-3xl">
+            <Announcement content={data.announcement} />
+          </div>
+        )}
 
         {/* 评论区 */}
         <section

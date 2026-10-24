@@ -37,6 +37,7 @@ export type SiteData = {
   comments: Comment[];
   visits: number;
   adminPassword: string;
+  announcement: string;
 };
 
 // 默认 5 条友链种子数据（首次初始化时写入）
@@ -97,6 +98,7 @@ type JsonCache = {
   comments: Comment[];
   visits: number;
   adminPassword: string;
+  announcement: string;
 };
 
 let jsonCache: JsonCache | null = null;
@@ -118,6 +120,8 @@ async function jsonLoad(): Promise<JsonCache> {
         typeof parsed.adminPassword === "string" && parsed.adminPassword
           ? parsed.adminPassword
           : DEFAULT_ADMIN_PASSWORD,
+      announcement:
+        typeof parsed.announcement === "string" ? parsed.announcement : "",
     };
   } catch {
     jsonCache = {
@@ -125,6 +129,7 @@ async function jsonLoad(): Promise<JsonCache> {
       comments: [],
       visits: 0,
       adminPassword: DEFAULT_ADMIN_PASSWORD,
+      announcement: "",
     };
     await jsonPersist().catch(() => {
       /* 忽略写盘失败 */
@@ -259,12 +264,15 @@ export async function readData(): Promise<SiteData> {
     const stats = await client`SELECT visits FROM site_stats LIMIT 1`;
     const pwd = await client`
       SELECT value FROM settings WHERE key = 'admin_password'`;
+    const ann = await client`
+      SELECT value FROM settings WHERE key = 'announcement'`;
     return {
       friendLinks: links.map(toFriendLink),
       comments: comments.map(toComment),
       visits: stats.length > 0 ? Number(stats[0].visits) : 0,
       adminPassword:
         pwd.length > 0 ? String(pwd[0].value) : DEFAULT_ADMIN_PASSWORD,
+      announcement: ann.length > 0 ? String(ann[0].value) : "",
     };
   }
 
@@ -274,6 +282,7 @@ export async function readData(): Promise<SiteData> {
     comments: data.comments,
     visits: data.visits,
     adminPassword: data.adminPassword,
+    announcement: data.announcement,
   };
 }
 
@@ -476,5 +485,36 @@ export async function updateAdminPassword(password: string): Promise<void> {
 
   const data = await jsonLoad();
   data.adminPassword = password;
+  await jsonPersist();
+}
+
+// ===== 首页公告 =====
+
+export async function readAnnouncement(): Promise<string> {
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      SELECT value FROM settings WHERE key = 'announcement'`;
+    return rows.length > 0 ? String(rows[0].value) : "";
+  }
+
+  const data = await jsonLoad();
+  return data.announcement;
+}
+
+export async function updateAnnouncement(content: string): Promise<void> {
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    await client`
+      INSERT INTO settings (key, value)
+      VALUES ('announcement', ${content})
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    return;
+  }
+
+  const data = await jsonLoad();
+  data.announcement = content;
   await jsonPersist();
 }
