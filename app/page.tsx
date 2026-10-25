@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { Announcement } from "@/components/announcement";
+import { BlogSection } from "@/components/blog-section";
 import { Clock } from "@/components/clock";
 import { CommentSection } from "@/components/comment-section";
 import { CopyQQButton } from "@/components/copy-qq-button";
@@ -80,14 +81,14 @@ export default async function Home() {
               aria-label="快捷入口"
               className={`divide-y divide-black/[.06] overflow-hidden dark:divide-white/[.08] ${CARD_CLASS}`}
             >
-              <Link
-                href="/blog"
+              <a
+                href="#blog"
                 className="group flex items-center justify-between px-4 py-3.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-black/[.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-500 dark:text-zinc-50 dark:hover:bg-white/[.04]"
               >
                 <div className="flex items-center gap-2">
                   <span>个人博客</span>
                   <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-semibold text-accent">
-                    文章
+                    {data.blogPosts.length > 0 ? `${data.blogPosts.length} 篇` : "文章"}
                   </span>
                 </div>
                 <svg
@@ -100,7 +101,7 @@ export default async function Home() {
                 >
                   <polyline points="9 18 15 12 9 6" />
                 </svg>
-              </Link>
+              </a>
               {QUICK_LINKS.map((link) => (
                 <a
                   key={link.href}
@@ -147,6 +148,8 @@ export default async function Home() {
                         alt={`${site.label} 站点图标`}
                         width={16}
                         height={16}
+                        unoptimized
+                        className="h-4 w-4 shrink-0 rounded-full object-contain"
                       />
                     )}
                     <span>{site.label}</span>
@@ -159,6 +162,14 @@ export default async function Home() {
 
         {/* 首页弹窗公告 */}
         <Announcement initialContent={data.announcement} />
+
+        {/* 博客文章区 */}
+        <section
+          id="blog"
+          className={`relative z-10 w-full max-w-3xl overflow-hidden scroll-mt-6 ${CARD_CLASS}`}
+        >
+          <BlogSection initialPosts={data.blogPosts} />
+        </section>
 
         {/* 评论区 */}
         <section

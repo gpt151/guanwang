@@ -1177,12 +1177,12 @@ export default function AdminPage() {
                 博客管理
               </h2>
               <p className="mt-0.5 text-xs text-zinc-400 dark:text-zinc-500">
-                支持 HTML 富文本编写，文章公开展示在 /blog 页面
+                支持 HTML 富文本编写，文章公开展示在主页博客专区
               </p>
             </div>
             <div className="flex items-center gap-2">
               <Link
-                href="/blog"
+                href="/#blog"
                 target="_blank"
                 className="rounded-full border border-black/[.08] bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:border-white/[.12] dark:bg-white/[.06] dark:text-zinc-300 dark:hover:bg-white/[.1]"
               >
@@ -1339,7 +1339,7 @@ export default function AdminPage() {
                       </div>
                       <div className="mt-2 flex gap-2">
                         <Link
-                          href={`/blog/${post.id}`}
+                          href={`/?post=${post.id}#blog`}
                           target="_blank"
                           className="rounded-full px-3 py-1 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-white/[.1]"
                         >

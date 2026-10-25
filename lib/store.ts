@@ -316,17 +316,18 @@ export async function readData(): Promise<SiteData> {
   if (USE_DATABASE) {
     await ensureSchema();
     const client = getSql();
-    const links = await client`SELECT * FROM friend_links ORDER BY id ASC`;
-    const comments = await client`SELECT * FROM comments ORDER BY created_at DESC LIMIT 200`;
-    const stats = await client`SELECT visits FROM site_stats LIMIT 1`;
-    const pwd = await client`
-      SELECT value FROM settings WHERE key = 'admin_password'`;
-    const ann = await client`
-      SELECT value FROM settings WHERE key = 'announcement'`;
+    const [links, comments, posts, stats, pwd, ann] = await Promise.all([
+      client`SELECT * FROM friend_links ORDER BY id ASC`,
+      client`SELECT * FROM comments ORDER BY created_at DESC LIMIT 200`,
+      client`SELECT * FROM blog_posts ORDER BY created_at DESC LIMIT 100`,
+      client`SELECT visits FROM site_stats LIMIT 1`,
+      client`SELECT value FROM settings WHERE key = 'admin_password'`,
+      client`SELECT value FROM settings WHERE key = 'announcement'`,
+    ]);
     return {
       friendLinks: links.map(toFriendLink),
       comments: comments.map(toComment),
-      blogPosts: [],
+      blogPosts: posts.map(toBlogPost),
       visits: stats.length > 0 ? Number(stats[0].visits) : 0,
       adminPassword:
         pwd.length > 0 ? String(pwd[0].value) : DEFAULT_ADMIN_PASSWORD,
@@ -338,7 +339,7 @@ export async function readData(): Promise<SiteData> {
   return {
     friendLinks: data.friendLinks,
     comments: data.comments,
-    blogPosts: data.blogPosts,
+    blogPosts: [...data.blogPosts].sort((a, b) => b.createdAt - a.createdAt),
     visits: data.visits,
     adminPassword: data.adminPassword,
     announcement: data.announcement,
