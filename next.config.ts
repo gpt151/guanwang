@@ -24,7 +24,7 @@ const contentSecurityPolicy = [
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https:",
   "connect-src 'self' https://v1.hitokoto.cn",
   "frame-ancestors 'none'",
   "base-uri 'self'",
