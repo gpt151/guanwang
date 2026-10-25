@@ -17,10 +17,20 @@ type Comment = {
   createdAt: number;
 };
 
+type BlogPost = {
+  id: number;
+  title: string;
+  content: string;
+  summary: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
 type Stats = {
   visits: number;
   commentCount: number;
   friendLinkCount: number;
+  blogPostCount: number;
 };
 
 function useToast() {
@@ -57,6 +67,7 @@ export default function AdminPage() {
     visits: 0,
     commentCount: 0,
     friendLinkCount: 0,
+    blogPostCount: 0,
   });
   const [label, setLabel] = useState("");
   const [href, setHref] = useState("");
@@ -80,6 +91,14 @@ export default function AdminPage() {
   const [showProxyPwd, setShowProxyPwd] = useState(false);
   const [proxyEnabled, setProxyEnabled] = useState(true);
   const [togglingProxy, setTogglingProxy] = useState(false);
+  // 博客状态
+  const [blogPosts, setBlogPosts] = useState<BlogPost[]>([]);
+  const [blogTitle, setBlogTitle] = useState("");
+  const [blogSummary, setBlogSummary] = useState("");
+  const [blogContent, setBlogContent] = useState("");
+  const [editingPostId, setEditingPostId] = useState<number | null>(null);
+  const [savingPost, setSavingPost] = useState(false);
+  const [showBlogPreview, setShowBlogPreview] = useState(false);
   const { notify, toast, visible } = useToast();
 
   // 检查登录状态
@@ -98,12 +117,13 @@ export default function AdminPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const [linksRes, visitsRes, commentsRes, annRes, proxyRes] = await Promise.all([
+      const [linksRes, visitsRes, commentsRes, annRes, proxyRes, blogRes] = await Promise.all([
         fetch("/api/friend-links"),
         fetch("/api/visits"),
         fetch("/api/comments"),
         fetch("/api/announcement"),
         fetch("/api/proxy-password"),
+        fetch("/api/blog"),
       ]);
 
       const linksData = (await linksRes.json()) as { friendLinks?: FriendLink[] };
@@ -134,10 +154,15 @@ export default function AdminPage() {
         setProxyEnabled(proxyData.proxyEnabled ?? true);
       }
 
+      const blogData = (await blogRes.json()) as { posts?: BlogPost[] };
+      const postList = blogData.posts ?? [];
+      setBlogPosts(postList);
+
       setStats({
         visits: visitsData.visits ?? 0,
         commentCount: commentList.length,
         friendLinkCount: friendLinks.length,
+        blogPostCount: postList.length,
       });
     } catch {
       notify("数据加载失败");
@@ -464,6 +489,124 @@ export default function AdminPage() {
     }
   };
 
+  // ===== 博客文章 =====
+  const resetBlogForm = () => {
+    setEditingPostId(null);
+    setBlogTitle("");
+    setBlogSummary("");
+    setBlogContent("");
+  };
+
+  const startEditPost = (post: BlogPost) => {
+    setEditingPostId(post.id);
+    setBlogTitle(post.title);
+    setBlogSummary(post.summary ?? "");
+    setBlogContent(post.content);
+  };
+
+  const handleSavePost = async () => {
+    if (!blogTitle.trim()) {
+      notify("文章标题不能为空");
+      return;
+    }
+
+    setSavingPost(true);
+    try {
+      const isEditing = editingPostId !== null;
+      const res = await fetch("/api/blog", {
+        method: isEditing ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          isEditing
+            ? {
+                id: editingPostId,
+                title: blogTitle.trim(),
+                summary: blogSummary.trim(),
+                content: blogContent,
+              }
+            : {
+                title: blogTitle.trim(),
+                summary: blogSummary.trim(),
+                content: blogContent,
+              }
+        ),
+      });
+
+      const data = (await res.json()) as {
+        ok?: boolean;
+        post?: BlogPost;
+        error?: string;
+      };
+
+      if (handleUnauthorized(res.status)) {
+        return;
+      }
+
+      if (!res.ok || !data.post) {
+        notify(data.error ?? "保存失败");
+        return;
+      }
+
+      const savedPost = data.post;
+      if (isEditing) {
+        setBlogPosts((prev) =>
+          prev.map((p) => (p.id === savedPost.id ? savedPost : p))
+        );
+        notify("文章已更新");
+      } else {
+        setBlogPosts((prev) => [savedPost, ...prev]);
+        setStats((prev) => ({
+          ...prev,
+          blogPostCount: prev.blogPostCount + 1,
+        }));
+        notify("文章已发布");
+      }
+
+      resetBlogForm();
+    } catch {
+      notify("保存失败");
+    } finally {
+      setSavingPost(false);
+    }
+  };
+
+  const handleDeletePost = async (id: number) => {
+    if (!confirm("确定要删除此文章吗？此操作不可逆。")) {
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/blog", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+
+      if (handleUnauthorized(res.status)) {
+        return;
+      }
+
+      if (!res.ok) {
+        notify(data.error ?? "删除失败");
+        return;
+      }
+
+      setBlogPosts((prev) => prev.filter((p) => p.id !== id));
+      setStats((prev) => ({
+        ...prev,
+        blogPostCount: Math.max(0, prev.blogPostCount - 1),
+      }));
+      if (editingPostId === id) {
+        resetBlogForm();
+      }
+      notify("文章已删除");
+    } catch {
+      notify("删除失败");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-zinc-50 px-5 py-10 font-sans dark:bg-zinc-950 sm:px-6">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -531,7 +674,7 @@ export default function AdminPage() {
           {loading ? (
             <p className="text-sm text-zinc-400 dark:text-zinc-500">加载中…</p>
           ) : (
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-4 gap-3">
               <div className="rounded-2xl bg-zinc-100 p-4 text-center dark:bg-white/[.05]">
                 <div className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">
                   {stats.visits.toLocaleString()}
@@ -554,6 +697,14 @@ export default function AdminPage() {
                 </div>
                 <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                   友链数
+                </div>
+              </div>
+              <div className="rounded-2xl bg-zinc-100 p-4 text-center dark:bg-white/[.05]">
+                <div className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">
+                  {stats.blogPostCount}
+                </div>
+                <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                  文章数
                 </div>
               </div>
             </div>
@@ -1015,6 +1166,205 @@ export default function AdminPage() {
                 </li>
               ))}
             </ul>
+          )}
+        </section>
+
+        {/* 博客管理 */}
+        <section className="rounded-3xl border border-black/[.08] bg-white p-5 shadow-sm dark:border-white/[.12] dark:bg-[#262624]">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-medium text-zinc-950 dark:text-zinc-50">
+                博客管理
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-400 dark:text-zinc-500">
+                支持 HTML 富文本编写，文章公开展示在 /blog 页面
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/blog"
+                target="_blank"
+                className="rounded-full border border-black/[.08] bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:border-white/[.12] dark:bg-white/[.06] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+              >
+                查看博客 ↗
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowBlogPreview((prev) => !prev)}
+                className="rounded-full border border-black/[.08] bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:border-white/[.12] dark:bg-white/[.06] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+              >
+                {showBlogPreview ? "隐藏预览" : "实时预览"}
+              </button>
+            </div>
+          </div>
+
+          {loading ? (
+            <p className="text-sm text-zinc-400 dark:text-zinc-500">加载中…</p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {/* 文章编辑表单 */}
+              <div className="rounded-2xl border border-black/[.06] bg-zinc-50/80 p-4 dark:border-white/[.08] dark:bg-white/[.02]">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    {editingPostId !== null ? "✏️ 编辑文章" : "📝 新建文章"}
+                  </span>
+                  {editingPostId !== null && (
+                    <button
+                      type="button"
+                      onClick={resetBlogForm}
+                      className="text-xs text-zinc-500 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50"
+                    >
+                      取消编辑 → 新建
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2.5">
+                  <input
+                    type="text"
+                    value={blogTitle}
+                    onChange={(e) => setBlogTitle(e.target.value)}
+                    placeholder="文章标题"
+                    maxLength={200}
+                    className="w-full rounded-xl border border-black/[.08] bg-white px-3.5 py-2 text-sm font-medium text-zinc-950 placeholder:text-zinc-400 focus:outline-2 focus:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-50"
+                  />
+                  <input
+                    type="text"
+                    value={blogSummary}
+                    onChange={(e) => setBlogSummary(e.target.value)}
+                    placeholder="文章摘要（可选，用于列表展示）"
+                    maxLength={500}
+                    className="w-full rounded-xl border border-black/[.08] bg-white px-3.5 py-2 text-sm text-zinc-800 placeholder:text-zinc-400 focus:outline-2 focus:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-200"
+                  />
+
+                  {/* HTML 快捷标签 */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="text-zinc-400 dark:text-zinc-500">插入:</span>
+                    {[
+                      { label: "标题", tag: "<h2>标题</h2>" },
+                      { label: "加粗", tag: "<b>加粗文字</b>" },
+                      { label: "链接", tag: '<a href="https://" target="_blank">链接文字</a>' },
+                      { label: "图片", tag: '<img src="https://" alt="图片" style="max-width:100%;border-radius:12px;" />' },
+                      { label: "代码", tag: "<code>code</code>" },
+                      { label: "引用", tag: "<blockquote>引用文字</blockquote>" },
+                      { label: "分割线", tag: "<hr/>" },
+                      { label: "换行", tag: "<br/>" },
+                    ].map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => setBlogContent((prev) => prev + item.tag)}
+                        className="rounded-md bg-zinc-100 px-2 py-1 text-zinc-700 hover:bg-zinc-200 dark:bg-white/[.05] dark:text-zinc-300 dark:hover:bg-white/[.1]"
+                      >
+                        + {item.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <textarea
+                    value={blogContent}
+                    onChange={(e) => setBlogContent(e.target.value)}
+                    placeholder="文章正文（支持 HTML 标签）…"
+                    rows={12}
+                    maxLength={50000}
+                    className="w-full resize-y font-mono rounded-xl border border-black/[.08] bg-white px-3.5 py-2.5 text-sm text-zinc-800 placeholder:text-zinc-400 focus:outline-2 focus:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-200"
+                  />
+
+                  {/* 实时预览 */}
+                  {showBlogPreview && (
+                    <div className="rounded-2xl border border-black/[.08] bg-white p-5 dark:border-white/[.1] dark:bg-[#1f1e1d]">
+                      <div className="mb-2 text-xs font-medium text-zinc-400 dark:text-zinc-500">
+                        文章渲染预览:
+                      </div>
+                      {blogTitle && (
+                        <h2 className="mb-3 font-serif text-xl font-bold text-zinc-950 dark:text-zinc-50">
+                          {blogTitle}
+                        </h2>
+                      )}
+                      <div
+                        className="whitespace-pre-wrap break-words text-sm leading-relaxed text-zinc-700 dark:text-zinc-300 [&_a]:font-medium [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 hover:[&_a]:opacity-80 [&_b]:font-semibold [&_strong]:font-semibold [&_h1]:text-lg [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_h3]:text-sm [&_h3]:font-bold [&_img]:my-2 [&_img]:max-w-full [&_img]:rounded-xl [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_blockquote]:my-2 [&_blockquote]:border-l-2 [&_blockquote]:border-accent/40 [&_blockquote]:pl-3 [&_blockquote]:italic [&_code]:rounded [&_code]:bg-zinc-200/60 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-xs dark:[&_code]:bg-white/10"
+                        dangerouslySetInnerHTML={{
+                          __html: blogContent || "<span class='text-zinc-400'>（暂无内容）</span>",
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                      {blogContent.length} / 50000
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleSavePost()}
+                      disabled={savingPost || !blogTitle.trim()}
+                      className="rounded-full bg-zinc-950 px-5 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-zinc-950"
+                    >
+                      {savingPost
+                        ? "保存中…"
+                        : editingPostId !== null
+                          ? "更新文章"
+                          : "发布文章"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 已有文章列表 */}
+              {blogPosts.length === 0 ? (
+                <p className="py-2 text-center text-sm text-zinc-400 dark:text-zinc-500">
+                  暂无文章
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {blogPosts.map((post) => (
+                    <li
+                      key={post.id}
+                      className="rounded-xl border border-black/[.06] bg-zinc-50 px-4 py-3 dark:border-white/[.08] dark:bg-white/[.03]"
+                    >
+                      <div className="mb-1 flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <h3 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                            {post.title}
+                          </h3>
+                          {post.summary && (
+                            <p className="mt-0.5 line-clamp-1 text-xs text-zinc-500 dark:text-zinc-400">
+                              {post.summary}
+                            </p>
+                          )}
+                        </div>
+                        <span className="shrink-0 text-[10px] text-zinc-400 dark:text-zinc-500">
+                          {formatTime(post.createdAt)}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex gap-2">
+                        <Link
+                          href={`/blog/${post.id}`}
+                          target="_blank"
+                          className="rounded-full px-3 py-1 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-white/[.1]"
+                        >
+                          查看
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => startEditPost(post)}
+                          className="rounded-full px-3 py-1 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-white/[.1]"
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePost(post.id)}
+                          className="rounded-full px-3 py-1 text-xs font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                        >
+                          删除
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </section>
           </>

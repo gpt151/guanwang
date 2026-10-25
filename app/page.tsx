@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 
 import { Announcement } from "@/components/announcement";
 import { Clock } from "@/components/clock";
@@ -79,6 +80,27 @@ export default async function Home() {
               aria-label="快捷入口"
               className={`divide-y divide-black/[.06] overflow-hidden dark:divide-white/[.08] ${CARD_CLASS}`}
             >
+              <Link
+                href="/blog"
+                className="group flex items-center justify-between px-4 py-3.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-black/[.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-500 dark:text-zinc-50 dark:hover:bg-white/[.04]"
+              >
+                <div className="flex items-center gap-2">
+                  <span>个人博客</span>
+                  <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                    文章
+                  </span>
+                </div>
+                <svg
+                  className="h-4 w-4 text-zinc-400 transition-transform group-hover:translate-x-0.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </Link>
               {QUICK_LINKS.map((link) => (
                 <a
                   key={link.href}

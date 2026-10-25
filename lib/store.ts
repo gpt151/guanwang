@@ -32,9 +32,19 @@ export type Comment = {
   createdAt: number;
 };
 
+export type BlogPost = {
+  id: number;
+  title: string;
+  content: string;
+  summary: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
 export type SiteData = {
   friendLinks: FriendLink[];
   comments: Comment[];
+  blogPosts: BlogPost[];
   visits: number;
   adminPassword: string;
   proxyPassword?: string;
@@ -98,6 +108,7 @@ const DATA_FILE = path.join(DATA_DIR, "site.json");
 type JsonCache = {
   friendLinks: FriendLink[];
   comments: Comment[];
+  blogPosts: BlogPost[];
   visits: number;
   adminPassword: string;
   proxyPassword?: string;
@@ -119,6 +130,7 @@ async function jsonLoad(): Promise<JsonCache> {
         ? parsed.friendLinks
         : DEFAULT_FRIEND_LINKS,
       comments: Array.isArray(parsed.comments) ? parsed.comments : [],
+      blogPosts: Array.isArray(parsed.blogPosts) ? parsed.blogPosts : [],
       visits: typeof parsed.visits === "number" ? parsed.visits : 0,
       adminPassword:
         typeof parsed.adminPassword === "string" && parsed.adminPassword
@@ -135,6 +147,7 @@ async function jsonLoad(): Promise<JsonCache> {
     jsonCache = {
       friendLinks: DEFAULT_FRIEND_LINKS,
       comments: [],
+      blogPosts: [],
       visits: 0,
       adminPassword: DEFAULT_ADMIN_PASSWORD,
       proxyPassword: "",
@@ -203,6 +216,15 @@ async function ensureSchema(): Promise<void> {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     )`;
+  await client`
+    CREATE TABLE IF NOT EXISTS blog_posts (
+      id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL DEFAULT '',
+      summary TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`;
 
   // 初始化 site_stats 单行
   const stats = await client`SELECT id FROM site_stats LIMIT 1`;
@@ -260,6 +282,31 @@ function toComment(row: DbRow): Comment {
   };
 }
 
+function toBlogPost(row: DbRow): BlogPost {
+  const rawCreated = row.created_at;
+  const createdAt =
+    rawCreated instanceof Date
+      ? rawCreated.getTime()
+      : typeof rawCreated === "string" || typeof rawCreated === "number"
+        ? new Date(rawCreated).getTime()
+        : Date.now();
+  const rawUpdated = row.updated_at;
+  const updatedAt =
+    rawUpdated instanceof Date
+      ? rawUpdated.getTime()
+      : typeof rawUpdated === "string" || typeof rawUpdated === "number"
+        ? new Date(rawUpdated).getTime()
+        : createdAt;
+  return {
+    id: Number(row.id),
+    title: String(row.title ?? ""),
+    content: String(row.content ?? ""),
+    summary: String(row.summary ?? ""),
+    createdAt,
+    updatedAt,
+  };
+}
+
 // ============================================================================
 // 统一对外接口（自动路由到数据库或 JSON）
 // ============================================================================
@@ -279,6 +326,7 @@ export async function readData(): Promise<SiteData> {
     return {
       friendLinks: links.map(toFriendLink),
       comments: comments.map(toComment),
+      blogPosts: [],
       visits: stats.length > 0 ? Number(stats[0].visits) : 0,
       adminPassword:
         pwd.length > 0 ? String(pwd[0].value) : DEFAULT_ADMIN_PASSWORD,
@@ -290,6 +338,7 @@ export async function readData(): Promise<SiteData> {
   return {
     friendLinks: data.friendLinks,
     comments: data.comments,
+    blogPosts: data.blogPosts,
     visits: data.visits,
     adminPassword: data.adminPassword,
     announcement: data.announcement,
@@ -611,5 +660,108 @@ export async function updateProxyEnabled(enabled: boolean): Promise<void> {
 
   const data = await jsonLoad();
   data.proxyEnabled = enabled;
+  await jsonPersist();
+}
+
+// ===== 博客文章 =====
+
+export async function readBlogPosts(limit = 100): Promise<BlogPost[]> {
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      SELECT * FROM blog_posts ORDER BY created_at DESC LIMIT ${limit}`;
+    return rows.map(toBlogPost);
+  }
+  const data = await jsonLoad();
+  return [...data.blogPosts]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, limit);
+}
+
+export async function readBlogPost(id: number): Promise<BlogPost | null> {
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      SELECT * FROM blog_posts WHERE id = ${id}`;
+    return rows.length > 0 ? toBlogPost(rows[0]) : null;
+  }
+  const data = await jsonLoad();
+  const post = data.blogPosts.find((p) => p.id === id);
+  return post ? { ...post } : null;
+}
+
+export async function addBlogPost(
+  title: string,
+  content: string,
+  summary: string,
+): Promise<BlogPost> {
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      INSERT INTO blog_posts (title, content, summary)
+      VALUES (${title}, ${content}, ${summary})
+      RETURNING *`;
+    return toBlogPost(rows[0]);
+  }
+
+  const data = await jsonLoad();
+  const maxId = data.blogPosts.reduce((m, p) => Math.max(m, p.id), 0);
+  const now = Date.now();
+  const post: BlogPost = {
+    id: maxId + 1,
+    title,
+    content,
+    summary,
+    createdAt: now,
+    updatedAt: now,
+  };
+  data.blogPosts.push(post);
+  await jsonPersist();
+  return post;
+}
+
+export async function updateBlogPost(
+  id: number,
+  title: string,
+  content: string,
+  summary: string,
+): Promise<BlogPost | null> {
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    const rows = await client`
+      UPDATE blog_posts
+      SET title = ${title}, content = ${content}, summary = ${summary}, updated_at = now()
+      WHERE id = ${id}
+      RETURNING *`;
+    return rows.length > 0 ? toBlogPost(rows[0]) : null;
+  }
+
+  const data = await jsonLoad();
+  const target = data.blogPosts.find((p) => p.id === id);
+  if (!target) {
+    return null;
+  }
+  target.title = title;
+  target.content = content;
+  target.summary = summary;
+  target.updatedAt = Date.now();
+  await jsonPersist();
+  return { ...target };
+}
+
+export async function deleteBlogPost(id: number): Promise<void> {
+  if (USE_DATABASE) {
+    await ensureSchema();
+    const client = getSql();
+    await client`DELETE FROM blog_posts WHERE id = ${id}`;
+    return;
+  }
+
+  const data = await jsonLoad();
+  data.blogPosts = data.blogPosts.filter((p) => p.id !== id);
   await jsonPersist();
 }
