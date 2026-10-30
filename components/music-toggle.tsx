@@ -56,7 +56,7 @@ export function MusicToggle() {
       return;
     }
 
-    const handleClickOutside = (event: MouseEvent) => {
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
       if (
         menuRef.current &&
         !menuRef.current.contains(event.target as Node)
@@ -66,7 +66,11 @@ export function MusicToggle() {
     };
 
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("touchstart", handleClickOutside, { passive: true });
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
+    };
   }, [menuOpen]);
 
   const playSong = (song: Song) => {
@@ -89,6 +93,10 @@ export function MusicToggle() {
   };
 
   const toggleMusic = async () => {
+    if (menuOpen) {
+      setMenuOpen(false);
+    }
+
     const audio = audioRef.current;
     if (!audio) {
       return;
@@ -127,7 +135,7 @@ export function MusicToggle() {
         onClick={() => void toggleMusic()}
         aria-label={isPlaying ? "暂停音乐" : "播放音乐"}
         aria-pressed={isPlaying}
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 sm:h-10 sm:w-10 ${
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border transition-all hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 ${
           isPlaying
             ? "border-transparent bg-zinc-950 text-white dark:bg-white dark:text-zinc-950"
             : "border-black/[.08] bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:border-white/[.145] dark:bg-white/[.05] dark:text-zinc-200 dark:hover:bg-white/[.1]"
@@ -150,13 +158,18 @@ export function MusicToggle() {
         </svg>
       </button>
 
-      {/* 选歌按钮 */}
+      {/* 选歌按钮：添加 data-badge 与 !h-4.5 !w-4.5 !min-h-0 !min-w-0 防止移动端 pointer: coarse 强制 44px 撑大遮盖主按钮 */}
       <button
         type="button"
-        onClick={() => setMenuOpen((open) => !open)}
+        data-badge="true"
+        data-no-min="true"
+        onClick={(e) => {
+          e.stopPropagation();
+          setMenuOpen((open) => !open);
+        }}
         aria-label="选择歌曲"
         aria-expanded={menuOpen}
-        className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full border border-black/[.08] bg-zinc-100 text-zinc-500 transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.1] dark:text-zinc-300 dark:hover:bg-white/[.15]"
+        className="absolute -right-1 -top-1 z-10 flex !h-4.5 !w-4.5 !min-h-0 !min-w-0 items-center justify-center rounded-full border border-black/[.08] bg-zinc-100 text-zinc-500 shadow-xs transition-colors hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 dark:border-white/[.145] dark:bg-white/[.15] dark:text-zinc-300 dark:hover:bg-white/[.2] sm:!h-4 sm:!w-4 before:absolute before:-inset-2.5 before:content-['']"
       >
         <svg
           width="10"
@@ -167,6 +180,7 @@ export function MusicToggle() {
           strokeWidth="3"
           strokeLinecap="round"
           aria-hidden="true"
+          className={`transition-transform duration-200 ${menuOpen ? "rotate-180" : ""}`}
         >
           <polyline points="6 9 12 15 18 9" />
         </svg>
@@ -174,7 +188,7 @@ export function MusicToggle() {
 
       {/* 选歌下拉菜单 */}
       {menuOpen && (
-        <div className="absolute bottom-12 right-0 z-20 w-40 overflow-hidden rounded-xl border border-black/[.08] bg-white py-1 shadow-lg dark:border-white/[.12] dark:bg-[#262624]">
+        <div className="absolute bottom-full mb-2 right-0 z-20 w-40 overflow-hidden rounded-xl border border-black/[.08] bg-white py-1 shadow-lg dark:border-white/[.12] dark:bg-[#262624]">
           <div className="px-3 py-1.5 text-[10px] font-medium uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
             选择曲目
           </div>
@@ -184,6 +198,7 @@ export function MusicToggle() {
               <button
                 key={song.id}
                 type="button"
+                data-no-min="true"
                 onClick={() => selectSong(song)}
                 className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm transition-colors hover:bg-black/[.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-500 dark:hover:bg-white/[.05] ${
                   active

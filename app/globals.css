@@ -84,6 +84,14 @@ body {
     min-height: 36px;
     min-width: unset;
   }
+
+  /* 角标、徽标以及标记免除的按钮不强制 44px 最小尺寸 */
+  [data-no-min],
+  [data-badge],
+  .no-min-size {
+    min-height: unset;
+    min-width: unset;
+  }
 }
 
 /* 平滑滚动（仅在不偏好减少动效时） */
