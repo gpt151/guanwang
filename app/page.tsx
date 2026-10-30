@@ -19,6 +19,7 @@ import { readData } from "@/lib/store";
 
 const QUICK_LINKS = [
   { label: "GitHub 项目", href: "https://github.com/gpt151" },
+  { label: "IPCat纯净度检测", href: "https://ipcat.bid" },
 ] as const;
 
 const CARD_CLASS =
